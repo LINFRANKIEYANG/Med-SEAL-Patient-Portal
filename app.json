@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Med-SEAL Patient",
+    "slug": "medseal-patient",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "medseal",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.medseal.patient",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "Med-SEAL reads your health data (heart rate, steps, blood pressure, blood glucose, weight, sleep) to provide personalized health insights and track your wellness progress.",
+        "NSHealthUpdateUsageDescription": "Med-SEAL writes health readings you enter (weight, blood glucose) back to Apple Health so all your data stays in sync."
+      }
+    },
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#4a6fa5"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-local-authentication"
+    ],
+    "android": {
+      "package": "com.medseal.patient"
+    }
+  }
+}

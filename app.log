@@ -1,0 +1,32 @@
+Node.js (v20.14.0) is outdated and unsupported. Please update to a newer Node.js LTS version (required: >=20.19.4)
+Go to: https://nodejs.org/en/download
+
+Could not find a shared URI scheme for the dev client between the local /ios and /android directories. App launches (QR code, interstitial, terminal keys) may not work as expected. You can configure a custom scheme using the --scheme option, or by running npx expo prebuild to regenerate the native directories with URI schemes.
+Starting project at /Users/yogip/dev/Med-SEAL-Suite/apps/patient-portal-native
+Starting Metro Bundler
+
+Waiting on http://localhost:8087
+Logs for your project will appear below.
+iOS node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓▓░░░░ 77.6% (1146/3036)
+iOS Bundled 4476ms node_modules/expo-router/entry.js (3121 modules)
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+ WARN  [Chat] Failed to create agent session: [TypeError: Network request failed]
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+iOS node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS Bundled 2067ms node_modules/expo-router/entry.js (1 module)
+iOS node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS Bundled 316ms node_modules/expo-router/entry.js (1 module)
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+ LOG  [Records] Found 50 FHIR Encounters, 100 observations, 20 meds, 50 docs, 30 procedures
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
+ LOG  [Appointments] Found 50 FHIR Encounters
+ LOG  [Meds] Found 2 MedicationRequests for patient 4af16daf-1ad0-4a0c-bfff-f070bc61b4c3
