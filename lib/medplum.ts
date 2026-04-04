@@ -13,7 +13,7 @@
 
 // ── configuration ──────────────────────────────────────────────────────
 // Medplum FHIR via ngrok — accessible from anywhere
-const DEFAULT_FHIR_BASE = 'http://fhir.medseal.34.54.226.15.nip.io';
+const DEFAULT_FHIR_BASE = 'http://fhir.medseal.119.13.90.82.nip.io';
 
 // Allow overriding via environment (web) or a hard-coded value
 const FHIR_BASE =
