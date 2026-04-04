@@ -323,7 +323,7 @@ export interface AgentResponse {
 // On native (iOS/Android), CORS is not enforced so we call the Agent API directly.
 import { Platform } from 'react-native';
 
-const GCP_AI = 'https://medseal.duckdns.org';
+const GCP_AI = 'http://119.13.90.82:8000';
 const GCP_FHIR = 'https://medseal.duckdns.org/fhir/fhir/R4';
 
 export const API_CONFIG = {
