@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -129,6 +130,7 @@ const KB_ARTICLES: (EducationContent & {
 ];
 
 export default function EducationScreen() {
+  const { t } = useTranslation();
   const [content, setContent] = useState(KB_ARTICLES);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterCat, setFilterCat] = useState<string>('all');
@@ -169,10 +171,10 @@ export default function EducationScreen() {
       <SafeAreaView style={s.safe} edges={['top']}>
         <View style={s.headerBar}>
           <TouchableOpacity style={s.backBtn} onPress={() => setSelectedId(null)}
-            accessibilityLabel="Back to Knowledge Base" accessibilityRole="button">
+            accessibilityLabel={t('education.a11yBackToList')} accessibilityRole="button">
             <ArrowLeft size={20} color={colors.gray[700]} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Knowledge Base</Text>
+          <Text style={s.headerTitle}>{t('education.screenHeader')}</Text>
         </View>
         <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
           {/* Article Header */}
@@ -262,10 +264,10 @@ export default function EducationScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('education.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Knowledge Base</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('education.screenHeader')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} stickyHeaderIndices={[0]}>

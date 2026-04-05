@@ -1,0 +1,84 @@
+{
+  "common": {
+    "cancel": "取消",
+    "ok": "确定",
+    "retry": "重试",
+    "tryAgain": "再试一次",
+    "save": "保存",
+    "delete": "删除",
+    "edit": "编辑",
+    "done": "完成",
+    "close": "关闭",
+    "back": "返回",
+    "loading": "加载中…",
+    "user": "用户",
+    "or": "或",
+    "today": "今天",
+    "tomorrow": "明天",
+    "days": "{{count}} 天",
+    "viewAll": "查看全部",
+    "notAvailablePrototype": "此原型版本暂不提供该功能"
+  },
+  "tabs": {
+    "home": "首页",
+    "chat": "咨询",
+    "medications": "药物",
+    "health": "健康",
+    "services": "服务",
+    "a11yChat": "健康咨询",
+    "a11yHealth": "健康数据",
+    "a11yServices": "全部服务与设置"
+  },
+  "appLoading": {
+    "a11y": "正在加载 {{appName}}",
+    "a11ySpinner": "加载中"
+  },
+  "components": {
+    "errorTitle": "出了点问题",
+    "errorDescription": "无法加载此信息，请重试。",
+    "loadingDefault": "加载中…",
+    "needHelp": "需要帮助？",
+    "supportBody": "如需协助账户、预约或医疗记录，请联系我们的客服团队。",
+    "contactSupport": "联系客服",
+    "helpFooter": "需要帮助？联系客服",
+    "a11yHelpFooter": "需要帮助？联系客服",
+    "officialPrototype": "官方医疗保健服务原型",
+    "privacy": "隐私",
+    "terms": "条款",
+    "reportIssue": "报告问题",
+    "a11yPrivacy": "隐私说明，在浏览器中打开",
+    "a11yTerms": "使用条款，在浏览器中打开",
+    "a11yReportIssue": "报告问题，打开电子邮件"
+  },
+  "support": {
+    "privacyTitle": "隐私说明",
+    "privacyBody": "无法自动打开链接。您可复制下方地址，或联系客服。",
+    "termsTitle": "使用条款",
+    "termsBody": "无法自动打开链接。您可复制下方地址，或联系客服。",
+    "contactTitle": "联系客服",
+    "contactBody": "请发送邮件至 {{email}}",
+    "reportTitle": "报告问题",
+    "reportBody": "请将问题详情发送至 {{email}}。",
+    "aboutTitle": "关于本服务",
+    "dataProtectionTitle": "我们如何保护您的信息",
+    "dataProtectionBody": "本原型在可用时使用安全存储登录信息，在配置后与医疗保健系统加密连接，并根据您的账户实施访问控制。完整的数据保护措施取决于部署环境与政策——在将本应用用于临床决策前，请向您的医疗机构确认。",
+    "mailSubjectSupport": "Med-SEAL 患者门户 — 客服咨询",
+    "mailSubjectIssue": "Med-SEAL 患者门户 — 问题报告",
+    "mailBodyIssue": "请描述发生的情况以及您的预期。\n\n"
+  },
+  "settings": {
+    "language": "语言",
+    "languageEnglish": "English",
+    "languageChinese": "简体中文",
+    "languagePromptTitle": "语言",
+    "languagePromptMessage": "请选择界面语言",
+    "a11yLanguage": "语言：{{lang}}"
+  },
+  "legal": {
+    "serviceDisclaimer": "本服务为演示用途的原型。"
+  },
+  "format": {
+    "localeEn": "en-SG",
+    "localeZh": "zh-SG"
+  }
+}

@@ -1,22 +1,31 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ArrowLeft, TrendingUp, TrendingDown, Minus, BarChart3, CheckCircle, AlertTriangle } from 'lucide-react-native';
+import { ArrowLeft, TrendingUp, TrendingDown, Minus, BarChart3 } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { getDashboardMetrics, getChartData, type DashboardMetric, type ChartData } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 
-/* R-C03: Triple-redundancy for metric trends */
-function trendStatus(trend: string) {
-  if (trend === 'rising') return { label: 'Rising', icon: TrendingUp, color: colors.red[500], text: 'Above target' };
-  if (trend === 'falling') return { label: 'Improving', icon: TrendingDown, color: colors.green[600], text: 'Getting better' };
-  return { label: 'Stable', icon: Minus, color: colors.gray[500], text: 'On track' };
-}
+const VITAL_IDS = ['blood_glucose', 'blood_pressure', 'heart_rate', 'weight', 'steps'] as const;
 
 export default function AnalyticsScreen() {
+  const { t } = useTranslation();
   const [metrics, setMetrics] = useState<DashboardMetric[]>([]);
   const [chartData, setChartData] = useState<ChartData | null>(null);
   const [selectedVital, setSelectedVital] = useState('blood_glucose');
+
+  const vitalLabels = useMemo(() => {
+    const o: Record<string, string> = {};
+    VITAL_IDS.forEach((id) => { o[id] = t(`analytics.vitals.${id}`); });
+    return o;
+  }, [t]);
+
+  const trendStatus = useCallback((trend: string) => {
+    if (trend === 'rising') return { label: t('analytics.trend.rising.label'), icon: TrendingUp, color: colors.red[500], text: t('analytics.trend.rising.text') };
+    if (trend === 'falling') return { label: t('analytics.trend.falling.label'), icon: TrendingDown, color: colors.green[600], text: t('analytics.trend.falling.text') };
+    return { label: t('analytics.trend.stable.label'), icon: Minus, color: colors.gray[500], text: t('analytics.trend.stable.text') };
+  }, [t]);
 
   useEffect(() => {
     getDashboardMetrics().then(setMetrics);
@@ -29,19 +38,14 @@ export default function AnalyticsScreen() {
     setChartData(data);
   };
 
-  const vitalLabels: Record<string, string> = {
-    blood_glucose: 'Glucose', blood_pressure: 'Blood Pressure', heart_rate: 'Heart Rate',
-    weight: 'Weight', steps: 'Steps',
-  };
-
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Health Analytics</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('analytics.screenHeader')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
@@ -53,7 +57,7 @@ export default function AnalyticsScreen() {
             const SIcon = status.icon;
             return (
               <View key={i} style={s.metricCard}
-                accessibilityLabel={`${m.name}: ${m.value} ${m.unit}, ${status.text}`}>
+                accessibilityLabel={t('analytics.metricA11y', { name: m.name, value: m.value, unit: m.unit, status: status.text })}>
                 <View style={s.metricTop}>
                   <Text style={s.metricName} numberOfLines={1}>{m.name}</Text>
                 </View>
@@ -72,7 +76,7 @@ export default function AnalyticsScreen() {
                     <View style={s.goalBar}>
                       <View style={[s.goalFill, { width: `${Math.min((m.value / m.goal) * 100, 100)}%` }]} />
                     </View>
-                    <Text style={s.goalLabel}>Goal: {m.goal}{m.unit}</Text>
+                    <Text style={s.goalLabel}>{t('analytics.goalWithUnit', { goal: m.goal, unit: m.unit })}</Text>
                   </>
                 )}
                 <Text style={s.periodLabel}>{m.periodLabel}</Text>
@@ -82,12 +86,15 @@ export default function AnalyticsScreen() {
         </View>
 
         {/* Chart section — R-L06: no horizontal scroll, use wrap */}
-        <Text style={s.sectionLabel}>Trend Charts</Text>
+        <Text style={s.sectionLabel}>{t('analytics.trendCharts')}</Text>
         <View style={s.chipWrap}>
-          {['blood_glucose', 'blood_pressure', 'heart_rate', 'weight', 'steps'].map((v) => (
+          {VITAL_IDS.map((v) => (
             <TouchableOpacity key={v} style={[s.chip, selectedVital === v && s.chipActive]}
               onPress={() => loadChart(v)}
-              accessibilityLabel={`${vitalLabels[v]} chart${selectedVital === v ? ', selected' : ''}`}
+              accessibilityLabel={t('analytics.chipA11y', {
+                vital: vitalLabels[v],
+                selected: selectedVital === v ? t('analytics.chipSelected') : '',
+              })}
               accessibilityRole="radio">
               <Text style={[s.chipText, selectedVital === v && s.chipTextActive]}>{vitalLabels[v]}</Text>
             </TouchableOpacity>
@@ -98,22 +105,21 @@ export default function AnalyticsScreen() {
           <View style={s.chartCard}>
             <View style={s.chartHeader}>
               <BarChart3 size={16} color={colors.primary[600]} />
-              <Text style={s.chartTitle}>{vitalLabels[selectedVital]} Trend</Text>
+              <Text style={s.chartTitle}>{t('analytics.vitalTrend', { vital: vitalLabels[selectedVital] })}</Text>
             </View>
             {/* R-D07: plain-language summary */}
             {chartData.data.length > 0 && (
               <Text style={s.chartSummary}>
-                Your recent {vitalLabels[selectedVital].toLowerCase()} readings are {
-                  chartData.data[chartData.data.length - 1]?.value > (chartData.goalLine || Infinity) ? 'above your target. Keep an eye on this.'
-                  : 'looking good. Keep up the great work!'
-                }
+                {chartData.data[chartData.data.length - 1]?.value > (chartData.goalLine || Infinity)
+                  ? t('analytics.chartSummaryAbove', { vital: vitalLabels[selectedVital] })
+                  : t('analytics.chartSummaryGood', { vital: vitalLabels[selectedVital] })}
               </Text>
             )}
             {/* Bar chart */}
-            <View style={s.chartArea} accessibilityLabel={`${vitalLabels[selectedVital]} bar chart`}>
+            <View style={s.chartArea} accessibilityLabel={t('analytics.chartA11y', { vital: vitalLabels[selectedVital] })}>
               {chartData.goalLine && (
                 <View style={[s.goalLine, { bottom: `${((chartData.goalLine - Math.min(...chartData.data.map((d) => d.value))) / (Math.max(...chartData.data.map((d) => d.value)) - Math.min(...chartData.data.map((d) => d.value)) || 1)) * 100}%` }]}>
-                  <Text style={s.goalLineLabel}>Goal: {chartData.goalLine}</Text>
+                  <Text style={s.goalLineLabel}>{t('analytics.goalValue', { value: chartData.goalLine })}</Text>
                 </View>
               )}
               <View style={s.barsRow}>
@@ -139,7 +145,7 @@ export default function AnalyticsScreen() {
             {/* Intervention markers */}
             {chartData.interventionMarkers && chartData.interventionMarkers.length > 0 && (
               <View style={s.markersSection}>
-                <Text style={s.markersTitle}>Events</Text>
+                <Text style={s.markersTitle}>{t('analytics.events')}</Text>
                 {chartData.interventionMarkers.map((m, i) => (
                   <View key={i} style={s.markerRow}>
                     <View style={s.markerDot} />

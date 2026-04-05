@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { setCurrentPatientId } from '../lib/api';
 import { colors } from '../lib/theme';
 import { AdaptiveTypographyProvider } from '../lib/adaptive-typography';
+import { I18nGate } from '../components/I18nGate';
 
 // Evidence-based font system (docs/medseal-typography-study-and-guidance.md)
 import {
@@ -74,10 +75,11 @@ export default function RootLayout() {
   if (!loaded) return null;
 
   return (
-    <AuthProvider>
-      <AppShell>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <I18nGate>
+      <AuthProvider>
+        <AppShell>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Screen name="login" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="checkin" />
@@ -91,7 +93,8 @@ export default function RootLayout() {
           <Stack.Screen name="education" />
           <Stack.Screen name="satisfaction" />
         </Stack>
-      </AppShell>
-    </AuthProvider>
+        </AppShell>
+      </AuthProvider>
+    </I18nGate>
   );
 }

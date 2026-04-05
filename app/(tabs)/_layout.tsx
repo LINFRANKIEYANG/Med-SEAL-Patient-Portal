@@ -1,9 +1,24 @@
 import { Tabs } from 'expo-router';
 import { View } from 'react-native';
-import { Home, Activity, MessageCircle, Pill, Menu } from 'lucide-react-native';
-import { colors, typography } from '../../lib/theme';
+import { useTranslation } from 'react-i18next';
+import { Home, MessageCircle, Pill, Activity, LayoutGrid } from 'lucide-react-native';
+import { colors, typography, shadows } from '../../lib/theme';
+
+function TabIcon({ focused, icon: Icon, color }: { focused: boolean; icon: any; color: string }) {
+  return (
+    <View
+      style={focused
+        ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 }
+        : { paddingVertical: 6 }
+      }
+    >
+      <Icon size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -16,11 +31,7 @@ export default function TabLayout() {
           height: 88,
           paddingTop: 8,
           paddingBottom: 28,
-          shadowColor: colors.black,
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.06,
-          shadowRadius: 12,
-          elevation: 8,
+          ...shadows.lg,
         },
         tabBarLabelStyle: {
           fontFamily: typography.fontFamilySemiBold,
@@ -28,61 +39,47 @@ export default function TabLayout() {
           marginTop: 4,
           letterSpacing: 0.2,
         },
+        tabBarHideOnKeyboard: true,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 } : { paddingVertical: 6 }}>
-              <Home size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
-            </View>
-          ),
+          title: t('tabs.home'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} icon={Home} color={color} />,
+          tabBarAccessibilityLabel: t('tabs.home'),
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
-          title: 'Chat',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 } : { paddingVertical: 6 }}>
-              <MessageCircle size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
-            </View>
-          ),
+          title: t('tabs.chat'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} icon={MessageCircle} color={color} />,
+          tabBarAccessibilityLabel: t('tabs.a11yChat'),
         }}
       />
       <Tabs.Screen
         name="medications"
         options={{
-          title: 'Meds',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 } : { paddingVertical: 6 }}>
-              <Pill size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
-            </View>
-          ),
+          title: t('tabs.medications'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} icon={Pill} color={color} />,
+          tabBarAccessibilityLabel: t('tabs.medications'),
         }}
       />
       <Tabs.Screen
         name="health"
         options={{
-          title: 'Progress',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 } : { paddingVertical: 6 }}>
-              <Activity size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
-            </View>
-          ),
+          title: t('tabs.health'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} icon={Activity} color={color} />,
+          tabBarAccessibilityLabel: t('tabs.a11yHealth'),
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
-          title: 'Menu',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { backgroundColor: colors.primary[50], borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 } : { paddingVertical: 6 }}>
-              <Menu size={24} color={color} strokeWidth={focused ? 2.5 : 1.5} />
-            </View>
-          ),
+          title: t('tabs.services'),
+          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} icon={LayoutGrid} color={color} />,
+          tabBarAccessibilityLabel: t('tabs.a11yServices'),
         }}
       />
     </Tabs>

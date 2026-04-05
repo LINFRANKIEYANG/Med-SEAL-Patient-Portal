@@ -1,12 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { ArrowLeft, ArrowRight, CheckCircle2, Heart, Sparkles, BarChart3 } from 'lucide-react-native';
 import { getQuestionnaires, submitPROResponse, getPROHistory, type PROQuestionnaire, type PROScoreHistory } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
+import { HelpFooter } from '../components/ui';
 
 export default function CheckinScreen() {
+  const { t } = useTranslation();
   const [questionnaires, setQuestionnaires] = useState<PROQuestionnaire[]>([]);
   const [selectedQ, setSelectedQ] = useState<PROQuestionnaire | null>(null);
   const [currentQ, setCurrentQ] = useState(-1);
@@ -36,10 +39,17 @@ export default function CheckinScreen() {
       totalScore,
       submittedAt: new Date().toISOString(),
     });
-    Alert.alert('Submitted', 'Your responses have been recorded. Thank you!');
+    Alert.alert(t('checkin.submittedTitle'), t('checkin.submittedBody'));
   };
 
   const totalScore = Object.values(answers).reduce((a, b) => a + b, 0);
+  const scoreMax = selectedQ ? selectedQ.items.length * (selectedQ.id.includes('dds') ? 5 : 3) : 0;
+
+  const getFriendlyName = useCallback((q: PROQuestionnaire) => (
+    q.id.includes('phq') ? t('checkin.moodCheckin')
+      : q.id.includes('dds') ? t('checkin.diabetesWellbeing')
+      : q.name
+  ), [t]);
 
   // Completed view
   if (completed && selectedQ) {
@@ -47,23 +57,23 @@ export default function CheckinScreen() {
       <SafeAreaView style={s.safe}>
         <View style={s.headerBar}>
           <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-            accessibilityLabel="Go back" accessibilityRole="button">
+            accessibilityLabel={t('checkin.a11yBack')} accessibilityRole="button">
             <ArrowLeft size={20} color={colors.gray[700]} />
           </TouchableOpacity>
-          <Text style={s.headerTitle} accessibilityRole="header">Check-in Complete</Text>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('checkin.completeHeader')}</Text>
         </View>
         <ScrollView contentContainerStyle={s.centerContent}>
           <CheckCircle2 size={56} color={colors.green[500]} />
-          <Text style={s.completeTitle}>Check-in Complete</Text>
-          <Text style={s.completeScore}>Your score: {totalScore} / {selectedQ.items.length * (selectedQ.id.includes('dds') ? 5 : 3)}</Text>
-          <Text style={s.completeMsg}>Your responses help us track your wellbeing and provide better support.</Text>
+          <Text style={s.completeTitle}>{t('checkin.completeTitle')}</Text>
+          <Text style={s.completeScore}>{t('checkin.completeScore', { score: totalScore, max: scoreMax })}</Text>
+          <Text style={s.completeMsg}>{t('checkin.completeMsg')}</Text>
           <TouchableOpacity style={s.submitBtn} onPress={handleSubmit}
-            accessibilityLabel="Submit your responses" accessibilityRole="button">
-            <Text style={s.submitText}>Submit Responses</Text>
+            accessibilityLabel={t('checkin.a11ySubmit')} accessibilityRole="button">
+            <Text style={s.submitText}>{t('checkin.submitResponses')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.secondaryBtn} onPress={() => router.back()}
-            accessibilityLabel="Go back to home" accessibilityRole="button">
-            <Text style={s.secondaryText}>Back to Home</Text>
+            accessibilityLabel={t('checkin.a11yBackHome')} accessibilityRole="button">
+            <Text style={s.secondaryText}>{t('checkin.backHome')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
@@ -78,20 +88,20 @@ export default function CheckinScreen() {
         <View style={s.headerBar}>
           <TouchableOpacity style={s.backBtn}
             onPress={() => currentQ > 0 ? setCurrentQ((p) => p - 1) : setCurrentQ(-1)}
-            accessibilityLabel={currentQ > 0 ? 'Previous question' : 'Back to questionnaire selection'} accessibilityRole="button">
+            accessibilityLabel={currentQ > 0 ? t('checkin.a11yPreviousQuestion') : t('checkin.a11yBackSelection')} accessibilityRole="button">
             <ArrowLeft size={20} color={colors.gray[700]} />
           </TouchableOpacity>
-          <Text style={s.headerTitle} accessibilityRole="header">Wellness Check-in</Text>
-          <Text style={s.qProgress} accessibilityLabel={`Question ${currentQ + 1} of ${selectedQ.items.length}`}>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('checkin.title')}</Text>
+          <Text style={s.qProgress} accessibilityLabel={`${currentQ + 1} / ${selectedQ.items.length}`}>
             {currentQ + 1} / {selectedQ.items.length}
           </Text>
           <View style={{ width: 60 }} />
         </View>
-        <View style={s.progressBar} accessibilityLabel={`Progress ${Math.round(((currentQ + 1) / selectedQ.items.length) * 100)} percent`}>
+        <View style={s.progressBar} accessibilityLabel={t('checkin.progressA11y', { percent: Math.round(((currentQ + 1) / selectedQ.items.length) * 100) })}>
           <View style={[s.progressFill, { width: `${((currentQ + 1) / selectedQ.items.length) * 100}%` }]} />
         </View>
         <ScrollView contentContainerStyle={s.qContent}>
-          <Text style={s.qTitle}>Over the last 2 weeks, how often have you been bothered by the following:</Text>
+          <Text style={s.qTitle}>{t('checkin.questionLead')}</Text>
           <Text style={s.qText}>{item.text}</Text>
           <View style={s.optionsCol}>
             {item.options?.map((opt) => {
@@ -99,7 +109,7 @@ export default function CheckinScreen() {
               return (
                 <TouchableOpacity key={opt.value} style={[s.optionBtn, isSelected && s.optionSelected]}
                   onPress={() => handleAnswer(item.linkId, opt.value)}
-                  accessibilityLabel={`${opt.label}${isSelected ? ', selected' : ''}`} accessibilityRole="radio">
+                  accessibilityLabel={`${opt.label}${isSelected ? t('checkin.optionSelectedSuffix') : ''}`} accessibilityRole="radio">
                   <View style={[s.optionRadio, isSelected && s.optionRadioActive]}>
                     {isSelected && <View style={s.optionDot} />}
                   </View>
@@ -118,36 +128,35 @@ export default function CheckinScreen() {
     <SafeAreaView style={s.safe}>
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('checkin.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Wellness Check-in</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('checkin.title')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
 
         <View style={s.heroCard}>
           <Heart size={32} color={colors.primary[500]} />
-          <Text style={s.heroTitle}>How are you feeling?</Text>
+          <Text style={s.heroTitle}>{t('checkin.heroTitle')}</Text>
           {/* R-E02: warm, human language */}
-          <Text style={s.heroDesc}>Taking a few minutes to check in helps us understand how you are doing and make sure you get the right support.</Text>
+          <Text style={s.heroDesc}>{t('checkin.heroDescription')}</Text>
         </View>
 
         {/* Questionnaire selection — R-E02: empathetic names */}
-        <Text style={s.sectionLabel}>Available Check-ins</Text>
+        <Text style={s.sectionLabel}>{t('checkin.availableTitle')}</Text>
         {questionnaires.map((q) => {
-          /* R-E02: replace clinical jargon */
-          const friendlyName = q.id.includes('phq') ? 'Mood Check-in' : q.id.includes('dds') ? 'Diabetes Wellbeing Check' : q.name;
+          const name = getFriendlyName(q);
           return (
             <TouchableOpacity key={q.id} style={s.qCard}
               onPress={() => { setSelectedQ(q); setCurrentQ(0); setAnswers({}); setCompleted(false); }}
-              accessibilityLabel={`Start ${friendlyName}, ${q.items.length} questions`} accessibilityRole="button">
+              accessibilityLabel={t('checkin.a11yStart', { name, count: q.items.length })} accessibilityRole="button">
               <View style={s.qCardLeft}>
                 <Sparkles size={18} color={colors.primary[600]} />
                 <View>
-                  <Text style={s.qCardTitle}>{friendlyName}</Text>
+                  <Text style={s.qCardTitle}>{name}</Text>
                   <Text style={s.qCardDesc}>{q.description}</Text>
-                  <Text style={s.qCardItems}>{q.items.length} questions · takes about {Math.ceil(q.items.length * 0.5)} min</Text>
+                  <Text style={s.qCardItems}>{t('checkin.questionsMeta', { count: q.items.length, minutes: Math.ceil(q.items.length * 0.5) })}</Text>
                 </View>
               </View>
               <ArrowRight size={18} color={colors.gray[300]} />
@@ -158,7 +167,7 @@ export default function CheckinScreen() {
         {/* Score History */}
         {history.length > 0 && (
           <>
-            <Text style={s.sectionLabel}>Score History</Text>
+            <Text style={s.sectionLabel}>{t('checkin.historyTitle')}</Text>
             {history.map((h, i) => (
               <View key={i} style={s.historyCard}>
                 <View style={s.historyHeader}>
@@ -180,6 +189,7 @@ export default function CheckinScreen() {
           </>
         )}
 
+        <HelpFooter />
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>

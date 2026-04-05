@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert, Switch,
   KeyboardAvoidingView, Platform, Keyboard, TouchableWithoutFeedback, RefreshControl,
@@ -17,40 +18,58 @@ import {
 } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 import { useAuth } from '../lib/auth';
-
-/* ── Scope config ── */
-const SCOPE_CONFIG: Record<CaregiverScope, { label: string; desc: string; icon: any }> = {
-  view_vitals:       { label: 'View Vitals', desc: 'Blood pressure, glucose, heart rate', icon: Activity },
-  view_adherence:    { label: 'Med Adherence', desc: 'Medication tracking & consistency', icon: Eye },
-  receive_alerts:    { label: 'Health Alerts', desc: 'Urgent notifications & escalations', icon: Bell },
-  view_appointments: { label: 'Appointments', desc: 'Upcoming visits & schedules', icon: CalendarClock },
-};
-
-/* ── Status config ── */
-const STATUS_CONFIG: Record<Caregiver['status'], { label: string; color: string; bg: string; icon: any }> = {
-  active:  { label: 'Active', color: '#16A34A', bg: '#F0FDF4', icon: CheckCircle },
-  pending: { label: 'Pending', color: '#D97706', bg: '#FFFBEB', icon: Clock },
-  expired: { label: 'Expired', color: '#DC2626', bg: '#FEF2F2', icon: AlertTriangle },
-  revoked: { label: 'Revoked', color: '#6B7280', bg: '#F9FAFB', icon: ShieldOff },
-};
+import { HelpFooter } from '../components/ui';
+import { formatAppDate } from '../lib/i18n/format';
 
 type Tab = 'all' | 'active' | 'pending' | 'revoked';
 
-/* ── Relative time ── */
-function timeAgo(date?: string): string {
-  if (!date) return '';
-  const diff = Date.now() - new Date(date).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(date).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
-}
-
 export default function CaregiverScreen() {
+  const { t } = useTranslation();
+
+  const SCOPE_CONFIG = useMemo((): Record<CaregiverScope, { label: string; desc: string; icon: any }> => ({
+    view_vitals: { label: t('caregiver.scopeVitals'), desc: t('caregiver.scopeVitalsDesc'), icon: Activity },
+    view_adherence: { label: t('caregiver.scopeAdherence'), desc: t('caregiver.scopeAdherenceDesc'), icon: Eye },
+    receive_alerts: { label: t('caregiver.scopeAlerts'), desc: t('caregiver.scopeAlertsDesc'), icon: Bell },
+    view_appointments: { label: t('caregiver.scopeAppointments'), desc: t('caregiver.scopeAppointmentsDesc'), icon: CalendarClock },
+  }), [t]);
+
+  const STATUS_CONFIG = useMemo((): Record<Caregiver['status'], { label: string; color: string; bg: string; icon: any }> => ({
+    active: { label: t('caregiver.statusActive'), color: '#16A34A', bg: '#F0FDF4', icon: CheckCircle },
+    pending: { label: t('caregiver.statusPending'), color: '#D97706', bg: '#FFFBEB', icon: Clock },
+    expired: { label: t('caregiver.statusExpired'), color: '#DC2626', bg: '#FEF2F2', icon: AlertTriangle },
+    revoked: { label: t('caregiver.statusRevoked'), color: '#6B7280', bg: '#F9FAFB', icon: ShieldOff },
+  }), [t]);
+
+  const TABS: { key: Tab; label: string }[] = useMemo(() => [
+    { key: 'all', label: t('caregiver.tabAll') },
+    { key: 'active', label: t('caregiver.tabActive') },
+    { key: 'pending', label: t('caregiver.tabPending') },
+    { key: 'revoked', label: t('caregiver.tabInactive') },
+  ], [t]);
+
+  const REL_OPTIONS = useMemo(() => [
+    { value: 'Spouse', label: t('caregiver.relSpouse') },
+    { value: 'Daughter', label: t('caregiver.relDaughter') },
+    { value: 'Son', label: t('caregiver.relSon') },
+    { value: 'Parent', label: t('caregiver.relParent') },
+    { value: 'Sibling', label: t('caregiver.relSibling') },
+    { value: 'Friend', label: t('caregiver.relFriend') },
+    { value: 'Other', label: t('caregiver.relOther') },
+  ], [t]);
+
+  const timeAgo = useCallback((date?: string): string => {
+    if (!date) return '';
+    const diff = Date.now() - new Date(date).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return t('caregiver.timeJustNow');
+    if (mins < 60) return t('caregiver.timeMinutesAgo', { count: mins });
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return t('caregiver.timeHoursAgo', { count: hrs });
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return t('caregiver.timeDaysAgo', { count: days });
+    return formatAppDate(date, { day: 'numeric', month: 'short', year: 'numeric' });
+  }, [t]);
+
   const { user } = useAuth();
   const pid = user?.fhirPatientId;
   const [caregivers, setCaregivers] = useState<Caregiver[]>([]);
@@ -80,36 +99,37 @@ export default function CaregiverScreen() {
   };
 
   const handleInvite = async () => {
-    if (!form.name.trim()) { Alert.alert('Required', 'Please enter the caregiver\'s name.'); return; }
-    if (!form.relationship.trim()) { Alert.alert('Required', 'Please enter the relationship.'); return; }
+    if (!form.name.trim()) { Alert.alert(t('caregiver.requiredNameTitle'), t('caregiver.requiredNameBody')); return; }
+    if (!form.relationship.trim()) { Alert.alert(t('caregiver.requiredRelationshipTitle'), t('caregiver.requiredRelationshipBody')); return; }
     if (!form.email?.trim() && !form.phone?.trim()) {
-      Alert.alert('Contact Required', 'Please enter an email or phone number to send the invitation.');
+      Alert.alert(t('caregiver.contactRequiredTitle'), t('caregiver.contactRequiredBody'));
       return;
     }
     if (form.scopes.length === 0) {
-      Alert.alert('Permissions Required', 'Please select at least one permission.');
+      Alert.alert(t('caregiver.permissionsRequiredTitle'), t('caregiver.permissionsRequiredBody'));
       return;
     }
+    const invitedName = form.name.trim();
     setSubmitting(true);
     try {
       await inviteCaregiver(form);
       setShowInvite(false);
       setForm({ name: '', relationship: '', phone: '', email: '', scopes: ['view_vitals', 'view_adherence'] });
-      Alert.alert('Invitation Sent ✓', `An invitation has been sent to ${form.name}.`);
+      Alert.alert(t('caregiver.inviteSentTitle'), t('caregiver.inviteSentMessage', { name: invitedName }));
       loadCaregivers();
     } catch {
-      Alert.alert('Error', 'Failed to send invitation. Please try again.');
+      Alert.alert(t('caregiver.inviteErrorTitle'), t('caregiver.inviteErrorMessage'));
     }
     setSubmitting(false);
   };
 
   const handleRevoke = (cg: Caregiver) => {
     Alert.alert(
-      'Revoke Access',
-      `Remove ${cg.name}'s access to your health data? They will no longer be able to view your information.`,
+      t('caregiver.revokeTitle'),
+      t('caregiver.revokeMessage', { name: cg.name }),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Revoke Access', style: 'destructive', onPress: async () => {
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('caregiver.revokeConfirm'), style: 'destructive', onPress: async () => {
           await revokeAccess(cg.consentId);
           loadCaregivers();
         }},
@@ -119,8 +139,8 @@ export default function CaregiverScreen() {
 
   const handleResend = async (cg: Caregiver) => {
     const ok = await resendInvitation(cg.consentId);
-    if (ok) Alert.alert('Resent', `Invitation resent to ${cg.name}.`);
-    else Alert.alert('Error', 'Could not resend invitation.');
+    if (ok) Alert.alert(t('caregiver.resentTitle'), t('caregiver.resentMessage', { name: cg.name }));
+    else Alert.alert(t('caregiver.resendErrorTitle'), t('caregiver.resendErrorMessage'));
   };
 
   const toggleScope = (scope: CaregiverScope) => {
@@ -150,13 +170,6 @@ export default function CaregiverScreen() {
       ? caregivers.filter(c => c.status === 'revoked' || c.status === 'expired')
       : caregivers.filter(c => c.status === activeTab);
 
-  const TABS: { key: Tab; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'active', label: 'Active' },
-    { key: 'pending', label: 'Pending' },
-    { key: 'revoked', label: 'Inactive' },
-  ];
-
   /* ── Invitation method icon ── */
   const MethodIcon = ({ method }: { method?: string }) => {
     if (method === 'email') return <Mail size={12} color={colors.gray[400]} />;
@@ -169,17 +182,17 @@ export default function CaregiverScreen() {
       {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('caregiver.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerTitle} accessibilityRole="header">Caregiver Access</Text>
-          <Text style={s.headerSub}>{counts.active} active · {counts.pending} pending</Text>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('caregiver.title')}</Text>
+          <Text style={s.headerSub}>{t('caregiver.headerSub', { active: counts.active, pending: counts.pending })}</Text>
         </View>
         <TouchableOpacity style={s.addBtn} onPress={() => setShowInvite(true)}
-          accessibilityLabel="Invite caregiver" accessibilityRole="button">
+          accessibilityLabel={t('caregiver.a11yInvite')} accessibilityRole="button">
           <UserPlus size={16} color={colors.white} />
-          <Text style={s.addBtnText}>Invite</Text>
+          <Text style={s.addBtnText}>{t('caregiver.invite')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -193,7 +206,7 @@ export default function CaregiverScreen() {
               <TouchableOpacity key={tab.key}
                 style={[s.tabPill, isActive && s.tabPillActive]}
                 onPress={() => setActiveTab(tab.key)}
-                accessibilityLabel={`${tab.label} (${count})`} accessibilityRole="tab">
+                accessibilityLabel={t('caregiver.a11yTab', { label: tab.label, count })} accessibilityRole="tab">
                 <Text style={[s.tabPillText, isActive && s.tabPillTextActive]}>
                   {tab.label}
                 </Text>
@@ -218,7 +231,7 @@ export default function CaregiverScreen() {
         <View style={s.infoBanner}>
           <ShieldCheck size={16} color={colors.primary[600]} />
           <Text style={s.infoText}>
-            Caregivers can view your health data based on the permissions you grant. You can manage or revoke access at any time.
+            {t('caregiver.infoBanner')}
           </Text>
         </View>
 
@@ -229,19 +242,24 @@ export default function CaregiverScreen() {
               <Users size={28} color={colors.gray[300]} />
             </View>
             <Text style={s.emptyTitle}>
-              {activeTab === 'all' ? 'No caregivers yet' : `No ${activeTab} caregivers`}
+              {activeTab === 'all' ? t('caregiver.emptyAllTitle')
+                : activeTab === 'active' ? t('caregiver.emptyActiveTitle')
+                  : activeTab === 'pending' ? t('caregiver.emptyPendingTitle')
+                    : t('caregiver.emptyInactiveTitle')}
             </Text>
             <Text style={s.emptyText}>
               {activeTab === 'all'
-                ? 'Invite a family member or caregiver to help monitor your health data.'
+                ? t('caregiver.emptyAllBody')
                 : activeTab === 'pending'
-                  ? 'No pending invitations at the moment.'
-                  : 'No inactive caregivers to show.'}
+                  ? t('caregiver.emptyPendingBody')
+                  : activeTab === 'active'
+                    ? t('caregiver.emptyActiveBody')
+                    : t('caregiver.emptyInactiveBody')}
             </Text>
             {activeTab === 'all' && (
               <TouchableOpacity style={s.emptyBtn} onPress={() => setShowInvite(true)}>
                 <UserPlus size={14} color={colors.primary[600]} />
-                <Text style={s.emptyBtnText}>Invite Caregiver</Text>
+                <Text style={s.emptyBtnText}>{t('caregiver.inviteCaregiver')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -256,7 +274,7 @@ export default function CaregiverScreen() {
           return (
             <TouchableOpacity key={cg.id} style={s.card}
               onPress={() => toggleCard(cg.id)} activeOpacity={0.8}
-              accessibilityLabel={`${cg.name}, ${cg.relationship}, ${statusCfg.label}`}>
+              accessibilityLabel={t('caregiver.a11yCard', { name: cg.name, relationship: cg.relationship, status: statusCfg.label })}>
 
               {/* Card header */}
               <View style={s.cardHeader}>
@@ -278,7 +296,7 @@ export default function CaregiverScreen() {
                       <View style={s.progressTrack}>
                         <View style={[s.progressFill, { width: '33%' }]} />
                       </View>
-                      <Text style={s.progressLabel}>Invitation sent</Text>
+                      <Text style={s.progressLabel}>{t('caregiver.invitationSent')}</Text>
                     </View>
                   )}
                 </View>
@@ -291,19 +309,19 @@ export default function CaregiverScreen() {
                 {cg.invitedAt && (
                   <View style={s.metaItem}>
                     <Clock size={11} color={colors.gray[400]} />
-                    <Text style={s.metaText}>Invited {timeAgo(cg.invitedAt)}</Text>
+                    <Text style={s.metaText}>{t('caregiver.invitedAgo', { time: timeAgo(cg.invitedAt) })}</Text>
                   </View>
                 )}
                 {cg.invitationMethod && (
                   <View style={s.metaItem}>
                     <MethodIcon method={cg.invitationMethod} />
-                    <Text style={s.metaText}>via {cg.invitationMethod}</Text>
+                    <Text style={s.metaText}>{t('caregiver.viaMethod', { method: cg.invitationMethod })}</Text>
                   </View>
                 )}
                 {cg.lastAccessedAt && cg.status === 'active' && (
                   <View style={s.metaItem}>
                     <History size={11} color={colors.gray[400]} />
-                    <Text style={s.metaText}>Last seen {timeAgo(cg.lastAccessedAt)}</Text>
+                    <Text style={s.metaText}>{t('caregiver.lastSeen', { time: timeAgo(cg.lastAccessedAt) })}</Text>
                   </View>
                 )}
               </View>
@@ -312,7 +330,7 @@ export default function CaregiverScreen() {
               {isExpanded && (
                 <View style={s.expandedSection}>
                   {/* Scopes */}
-                  <Text style={s.expandedLabel}>Permissions</Text>
+                  <Text style={s.expandedLabel}>{t('caregiver.permissions')}</Text>
                   <View style={s.scopeGrid}>
                     {cg.scopes.map(scope => {
                       const cfg = SCOPE_CONFIG[scope];
@@ -350,7 +368,7 @@ export default function CaregiverScreen() {
                     <View style={s.expiryRow}>
                       <CalendarClock size={12} color={colors.amber[600]} />
                       <Text style={s.expiryText}>
-                        Expires: {new Date(cg.expiresAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {t('caregiver.expiresOn', { date: formatAppDate(cg.expiresAt, { day: 'numeric', month: 'short', year: 'numeric' }) })}
                       </Text>
                     </View>
                   )}
@@ -359,17 +377,17 @@ export default function CaregiverScreen() {
                   <View style={s.actionRow}>
                     {cg.status === 'pending' && (
                       <TouchableOpacity style={s.resendBtn} onPress={() => handleResend(cg)}
-                        accessibilityLabel={`Resend invitation to ${cg.name}`} accessibilityRole="button">
+                        accessibilityLabel={t('caregiver.a11yResend', { name: cg.name })} accessibilityRole="button">
                         <RefreshCw size={13} color={colors.primary[600]} />
-                        <Text style={s.resendText}>Resend</Text>
+                        <Text style={s.resendText}>{t('caregiver.resend')}</Text>
                       </TouchableOpacity>
                     )}
                     {(cg.status === 'active' || cg.status === 'pending') && (
                       <TouchableOpacity style={s.revokeBtn} onPress={() => handleRevoke(cg)}
-                        accessibilityLabel={`Revoke ${cg.name}'s access`} accessibilityRole="button">
+                        accessibilityLabel={t('caregiver.a11yRevoke', { name: cg.name })} accessibilityRole="button">
                         <Trash2 size={13} color={colors.red[500]} />
                         <Text style={s.revokeText}>
-                          {cg.status === 'pending' ? 'Cancel' : 'Revoke'}
+                          {cg.status === 'pending' ? t('caregiver.cancelInvite') : t('caregiver.revokeAccessBtn')}
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -380,6 +398,7 @@ export default function CaregiverScreen() {
           );
         })}
 
+        <HelpFooter />
         <View style={{ height: 40 }} />
       </ScrollView>
 
@@ -397,11 +416,11 @@ export default function CaregiverScreen() {
                 {/* Modal header */}
                 <View style={s.modalHeader}>
                   <View>
-                    <Text style={s.modalTitle}>Invite Caregiver</Text>
-                    <Text style={s.modalSub}>Send an invitation to a trusted person</Text>
+                    <Text style={s.modalTitle}>{t('caregiver.modalTitle')}</Text>
+                    <Text style={s.modalSub}>{t('caregiver.modalSub')}</Text>
                   </View>
                   <TouchableOpacity style={s.modalCloseBtn} onPress={() => setShowInvite(false)}
-                    accessibilityLabel="Close" accessibilityRole="button">
+                    accessibilityLabel={t('caregiver.a11yCloseModal')} accessibilityRole="button">
                     <X size={18} color={colors.gray[500]} />
                   </TouchableOpacity>
                 </View>
@@ -413,45 +432,45 @@ export default function CaregiverScreen() {
                   style={{ maxHeight: 520 }}>
 
                   {/* Name */}
-                  <Text style={s.label}>Full Name *</Text>
-                  <TextInput style={s.input} placeholder="e.g. Sarah Tan"
+                  <Text style={s.label}>{t('caregiver.labelFullName')}</Text>
+                  <TextInput style={s.input} placeholder={t('caregiver.placeholderName')}
                     placeholderTextColor={colors.gray[400]}
                     value={form.name} onChangeText={v => setForm({ ...form, name: v })}
-                    accessibilityLabel="Caregiver full name" />
+                    accessibilityLabel={t('caregiver.a11yName')} />
 
                   {/* Relationship */}
-                  <Text style={s.label}>Relationship *</Text>
+                  <Text style={s.label}>{t('caregiver.labelRelationship')}</Text>
                   <View style={s.relChips}>
-                    {['Spouse', 'Daughter', 'Son', 'Parent', 'Sibling', 'Friend', 'Other'].map(rel => (
-                      <TouchableOpacity key={rel}
-                        style={[s.relChip, form.relationship === rel && s.relChipActive]}
-                        onPress={() => setForm({ ...form, relationship: rel })}
-                        accessibilityLabel={`Relationship: ${rel}`} accessibilityRole="radio">
-                        <Text style={[s.relChipText, form.relationship === rel && s.relChipTextActive]}>
-                          {rel}
+                    {REL_OPTIONS.map(({ value, label }) => (
+                      <TouchableOpacity key={value}
+                        style={[s.relChip, form.relationship === value && s.relChipActive]}
+                        onPress={() => setForm({ ...form, relationship: value })}
+                        accessibilityLabel={t('caregiver.a11yRelationship', { rel: label })} accessibilityRole="radio">
+                        <Text style={[s.relChipText, form.relationship === value && s.relChipTextActive]}>
+                          {label}
                         </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
 
                   {/* Contact */}
-                  <Text style={s.label}>Email</Text>
-                  <TextInput style={s.input} placeholder="email@example.com"
+                  <Text style={s.label}>{t('caregiver.labelEmail')}</Text>
+                  <TextInput style={s.input} placeholder={t('caregiver.placeholderEmail')}
                     placeholderTextColor={colors.gray[400]}
                     keyboardType="email-address" autoCapitalize="none"
                     value={form.email} onChangeText={v => setForm({ ...form, email: v })}
-                    accessibilityLabel="Email address" />
+                    accessibilityLabel={t('caregiver.a11yEmail')} />
 
-                  <Text style={s.label}>Phone</Text>
-                  <TextInput style={s.input} placeholder="+65 XXXX XXXX"
+                  <Text style={s.label}>{t('caregiver.labelPhone')}</Text>
+                  <TextInput style={s.input} placeholder={t('caregiver.placeholderPhone')}
                     placeholderTextColor={colors.gray[400]}
                     keyboardType="phone-pad"
                     value={form.phone} onChangeText={v => setForm({ ...form, phone: v })}
-                    accessibilityLabel="Phone number" />
+                    accessibilityLabel={t('caregiver.a11yPhone')} />
 
                   {/* Permissions */}
-                  <Text style={[s.label, { marginTop: spacing.lg }]}>Permissions</Text>
-                  <Text style={s.permDesc}>Choose what data the caregiver can see</Text>
+                  <Text style={[s.label, { marginTop: spacing.lg }]}>{t('caregiver.permSectionTitle')}</Text>
+                  <Text style={s.permDesc}>{t('caregiver.permSectionDesc')}</Text>
                   {(Object.keys(SCOPE_CONFIG) as CaregiverScope[]).map(scope => {
                     const cfg = SCOPE_CONFIG[scope];
                     const isSelected = form.scopes.includes(scope);
@@ -460,7 +479,10 @@ export default function CaregiverScreen() {
                       <TouchableOpacity key={scope}
                         style={[s.permRow, isSelected && s.permRowActive]}
                         onPress={() => toggleScope(scope)}
-                        accessibilityLabel={`${cfg.label}: ${isSelected ? 'enabled' : 'disabled'}`}
+                        accessibilityLabel={t('caregiver.a11yPermRow', {
+                          label: cfg.label,
+                          state: isSelected ? t('caregiver.permEnabled') : t('caregiver.permDisabled'),
+                        })}
                         accessibilityRole="switch">
                         <View style={[s.permIcon, isSelected && s.permIconActive]}>
                           <Icon size={16} color={isSelected ? colors.primary[600] : colors.gray[400]} />
@@ -481,9 +503,9 @@ export default function CaregiverScreen() {
                     style={[s.submitBtn, (submitting || !form.name) && { opacity: 0.5 }]}
                     onPress={handleInvite}
                     disabled={submitting || !form.name}
-                    accessibilityLabel="Send invitation" accessibilityRole="button">
+                    accessibilityLabel={t('caregiver.a11ySendInvite')} accessibilityRole="button">
                     <Send size={16} color={colors.white} />
-                    <Text style={s.submitText}>{submitting ? 'Sending...' : 'Send Invitation'}</Text>
+                    <Text style={s.submitText}>{submitting ? t('caregiver.sending') : t('caregiver.sendInvitation')}</Text>
                   </TouchableOpacity>
 
                   <View style={{ height: 30 }} />

@@ -1,0 +1,29 @@
+{
+  "checkin": {
+    "title": "Wellness check-in",
+    "completeHeader": "Check-in complete",
+    "completeTitle": "Check-in complete",
+    "completeScore": "Your score: {{score}} / {{max}}",
+    "completeMsg": "Your responses help us track your wellbeing and provide better support.",
+    "submitResponses": "Submit responses",
+    "backHome": "Back to home",
+    "a11ySubmit": "Submit your responses",
+    "a11yBackHome": "Go back to home",
+    "a11yPreviousQuestion": "Previous question",
+    "a11yBackSelection": "Back to questionnaire selection",
+    "questionLead": "Over the last 2 weeks, how often have you been bothered by the following:",
+    "progressA11y": "Progress {{percent}} percent",
+    "optionSelectedSuffix": ", selected",
+    "submittedTitle": "Submitted",
+    "submittedBody": "Your responses have been recorded. Thank you!",
+    "heroTitle": "How are you feeling?",
+    "heroDescription": "Taking a few minutes to check in helps us understand how you are doing and make sure you get the right support.",
+    "availableTitle": "Available check-ins",
+    "moodCheckin": "Mood check-in",
+    "diabetesWellbeing": "Diabetes wellbeing check",
+    "questionsMeta": "{{count}} questions · takes about {{minutes}} min",
+    "a11yStart": "Start {{name}}, {{count}} questions",
+    "historyTitle": "Score history",
+    "a11yBack": "Go back"
+  }
+}

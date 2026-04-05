@@ -1,0 +1,84 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "ok": "OK",
+    "retry": "Retry",
+    "tryAgain": "Try again",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "done": "Done",
+    "close": "Close",
+    "back": "Go back",
+    "loading": "Loading…",
+    "user": "User",
+    "or": "or",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "days": "{{count}} days",
+    "viewAll": "View all",
+    "notAvailablePrototype": "Not available in this prototype build"
+  },
+  "tabs": {
+    "home": "Home",
+    "chat": "Chat",
+    "medications": "Medications",
+    "health": "Health",
+    "services": "Services",
+    "a11yChat": "Health chat",
+    "a11yHealth": "Health data",
+    "a11yServices": "All services and settings"
+  },
+  "appLoading": {
+    "a11y": "Loading {{appName}}",
+    "a11ySpinner": "Loading"
+  },
+  "components": {
+    "errorTitle": "Something went wrong",
+    "errorDescription": "We could not load this information. Please try again.",
+    "loadingDefault": "Loading…",
+    "needHelp": "Need help?",
+    "supportBody": "Contact our support team for assistance with your account, appointments, or health records.",
+    "contactSupport": "Contact support",
+    "helpFooter": "Need help? Contact support",
+    "a11yHelpFooter": "Need help? Contact support",
+    "officialPrototype": "An official healthcare service prototype",
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "reportIssue": "Report issue",
+    "a11yPrivacy": "Privacy statement, opens in browser",
+    "a11yTerms": "Terms of use, opens in browser",
+    "a11yReportIssue": "Report an issue, opens email"
+  },
+  "support": {
+    "privacyTitle": "Privacy statement",
+    "privacyBody": "We could not open the link automatically. You can copy the address from the message below, or contact support.",
+    "termsTitle": "Terms of use",
+    "termsBody": "We could not open the link automatically. You can copy the address from the message below, or contact support.",
+    "contactTitle": "Contact support",
+    "contactBody": "Email us at {{email}}",
+    "reportTitle": "Report an issue",
+    "reportBody": "Email us at {{email}} with details of the problem.",
+    "aboutTitle": "About this service",
+    "dataProtectionTitle": "How we protect your information",
+    "dataProtectionBody": "This prototype uses secure storage for sign-in where available, encrypted connections to healthcare systems when configured, and access controls aligned with your account. Full data protection measures depend on deployment environment and policy — confirm with your care organisation before relying on this app for clinical decisions.",
+    "mailSubjectSupport": "Med-SEAL Patient Portal — support request",
+    "mailSubjectIssue": "Med-SEAL Patient Portal — issue report",
+    "mailBodyIssue": "Please describe what happened and what you expected.\n\n"
+  },
+  "settings": {
+    "language": "Language",
+    "languageEnglish": "English",
+    "languageChinese": "简体中文",
+    "languagePromptTitle": "Language",
+    "languagePromptMessage": "Choose your preferred language",
+    "a11yLanguage": "Language: {{lang}}"
+  },
+  "legal": {
+    "serviceDisclaimer": "This is a prototype service for demonstration purposes."
+  },
+  "format": {
+    "localeEn": "en-SG",
+    "localeZh": "zh-SG"
+  }
+}

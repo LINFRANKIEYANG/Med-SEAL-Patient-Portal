@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator,
   RefreshControl, LayoutAnimation,
@@ -16,33 +16,37 @@ import {
 } from '../lib/services/feature-services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 import { useAuth } from '../lib/auth';
+import { useTranslation } from 'react-i18next';
+import { getAppLocaleTag } from '../lib/i18n/format';
 
-/* ── Section rendering helpers ── */
-function formatDate(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-function formatTime(iso?: string): string {
-  if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', hour12: true });
-}
 function adherenceColor(pct: number): string {
   if (pct >= 95) return colors.green[600];
   if (pct >= 80) return colors.amber[600];
   return colors.red[500];
 }
-function adherenceLabel(pct: number): string {
-  if (pct >= 95) return 'Excellent';
-  if (pct >= 80) return 'Acceptable';
-  return 'Needs Improvement';
-}
 
 type Summary = PreVisitAPIResponse['summary'];
 
 export default function InsightsScreen() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId || '';
+
+  const formatDate = useCallback((iso?: string) => {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString(getAppLocaleTag(), { day: 'numeric', month: 'short', year: 'numeric' });
+  }, []);
+
+  const formatTime = useCallback((iso?: string) => {
+    if (!iso) return '';
+    return new Date(iso).toLocaleTimeString(getAppLocaleTag(), { hour: '2-digit', minute: '2-digit', hour12: true });
+  }, []);
+
+  const adherenceLabel = useCallback((pct: number) => {
+    if (pct >= 95) return t('insights.adherence.excellent');
+    if (pct >= 80) return t('insights.adherence.acceptable');
+    return t('insights.adherence.needsImprovement');
+  }, [t]);
 
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,9 +110,9 @@ export default function InsightsScreen() {
 
       setSummary(fallback);
     } catch {
-      setError('Unable to load your pre-visit summary. Please try again.');
+      setError(t('insights.loadError'));
     }
-  }, [pid]);
+  }, [pid, t]);
 
   useEffect(() => {
     setLoading(true);
@@ -141,19 +145,19 @@ export default function InsightsScreen() {
       {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerTitle} accessibilityRole="header">Pre-Visit Summary</Text>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('insights.screenHeader')}</Text>
           {summary?.generated_at && (
             <Text style={s.headerSub}>
-              Updated {formatDate(summary.generated_at)} {formatTime(summary.generated_at)}
+              {t('insights.updated', { date: formatDate(summary.generated_at), time: formatTime(summary.generated_at) })}
             </Text>
           )}
         </View>
         <TouchableOpacity style={s.refreshBtn} onPress={onRefresh}
-          accessibilityLabel="Refresh summary" accessibilityRole="button">
+          accessibilityLabel={t('insights.a11yRefresh')} accessibilityRole="button">
           <RefreshCw size={16} color={colors.primary[600]} />
         </TouchableOpacity>
       </View>
@@ -162,15 +166,15 @@ export default function InsightsScreen() {
       {loading ? (
         <View style={s.centerBox}>
           <ActivityIndicator size="large" color={colors.primary[500]} />
-          <Text style={s.loadingText}>Generating your pre-visit summary...</Text>
-          <Text style={s.loadingSubText}>Collecting data from your medical records</Text>
+          <Text style={s.loadingText}>{t('insights.loading')}</Text>
+          <Text style={s.loadingSubText}>{t('insights.loadingSub')}</Text>
         </View>
       ) : error ? (
         <View style={s.centerBox}>
           <XCircle size={40} color={colors.red[400]} />
           <Text style={s.errorText}>{error}</Text>
           <TouchableOpacity style={s.retryBtn} onPress={() => { setLoading(true); fetchData().finally(() => setLoading(false)); }}>
-            <Text style={s.retryText}>Try Again</Text>
+            <Text style={s.retryText}>{t('insights.tryAgain')}</Text>
           </TouchableOpacity>
         </View>
       ) : summary ? (
@@ -182,16 +186,14 @@ export default function InsightsScreen() {
           {/* ═══ Info Banner ═══ */}
           <View style={s.infoBanner}>
             <Sparkles size={16} color={colors.primary[600]} />
-            <Text style={s.infoText}>
-              Comprehensive health summary for your next doctor visit — all 11 sections from your medical records.
-            </Text>
+            <Text style={s.infoText}>{t('insights.infoBanner')}</Text>
           </View>
 
           {/* ═══ 1. Active Conditions ═══ */}
           {sectionCount(summary.active_conditions) > 0 && (
             <SectionCard
               icon={Heart} iconColor="#FF2D55" iconBg="#FFF0F3"
-              title="Active Conditions" count={sectionCount(summary.active_conditions)}
+              title={t('insights.sections.activeConditions')} count={sectionCount(summary.active_conditions)}
               expanded={isExpanded('conditions')} onToggle={() => toggleSection('conditions')}>
               <View style={s.pillGrid}>
                 {summary.active_conditions.map((c, i) => (
@@ -208,7 +210,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.latest_biometrics) > 0 && (
             <SectionCard
               icon={Activity} iconColor={colors.teal[600]} iconBg={colors.teal[50]}
-              title="Latest Biometrics" count={sectionCount(summary.latest_biometrics)}
+              title={t('insights.sections.latestBiometrics')} count={sectionCount(summary.latest_biometrics)}
               expanded={isExpanded('biometrics')} onToggle={() => toggleSection('biometrics')}>
               <View style={s.biometricsGrid}>
                 {summary.latest_biometrics.map((bio, i) => {
@@ -238,7 +240,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.lab_results) > 0 && (
             <SectionCard
               icon={ClipboardList} iconColor={colors.primary[600]} iconBg={colors.primary[50]}
-              title="Lab Results" count={sectionCount(summary.lab_results)}
+              title={t('insights.sections.labResults')} count={sectionCount(summary.lab_results)}
               expanded={isExpanded('labs')} onToggle={() => toggleSection('labs')}>
               {summary.lab_results.map((lab, i) => (
                 <View key={i} style={[s.labRow, i < summary.lab_results.length - 1 && s.labBorder]}>
@@ -253,7 +255,7 @@ export default function InsightsScreen() {
                     {lab.high && (
                       <View style={s.highBadge}>
                         <AlertTriangle size={9} color={colors.red[500]} />
-                        <Text style={s.highText}>HIGH</Text>
+                        <Text style={s.highText}>{t('insights.labHigh')}</Text>
                       </View>
                     )}
                   </View>
@@ -266,7 +268,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.current_medications) > 0 && (
             <SectionCard
               icon={Pill} iconColor={colors.amber[600]} iconBg={colors.amber[50]}
-              title="Current Medications" count={sectionCount(summary.current_medications)}
+              title={t('insights.sections.currentMedications')} count={sectionCount(summary.current_medications)}
               expanded={isExpanded('meds')} onToggle={() => toggleSection('meds')}>
               {summary.current_medications.map((med, i) => (
                 <View key={i} style={[s.medRow, i < summary.current_medications.length - 1 && s.labBorder]}>
@@ -284,7 +286,7 @@ export default function InsightsScreen() {
           {summary.medication_adherence && summary.medication_adherence.adherence_percent > 0 && (
             <SectionCard
               icon={TrendingUp} iconColor={colors.green[600]} iconBg={colors.green[50]}
-              title="Medication Adherence"
+              title={t('insights.sections.medicationAdherence')}
               expanded={isExpanded('adherence')} onToggle={() => toggleSection('adherence')}>
               <View style={s.adherenceCard}>
                 <View style={s.adherenceHeader}>
@@ -305,13 +307,15 @@ export default function InsightsScreen() {
                 </View>
                 <View style={s.adherenceStats}>
                   <Text style={s.adherenceStat}>
-                    <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{summary.medication_adherence.taken}</Text> taken
+                    <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{summary.medication_adherence.taken}</Text>
+                    {' '}{t('insights.taken')}
                   </Text>
                   <Text style={s.adherenceStat}>
-                    <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{summary.medication_adherence.skipped}</Text> skipped
+                    <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{summary.medication_adherence.skipped}</Text>
+                    {' '}{t('insights.skipped')}
                   </Text>
                   <Text style={s.adherenceStat}>
-                    Last <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{summary.medication_adherence.period_days}</Text> days
+                    {t('insights.lastDays', { n: summary.medication_adherence.period_days })}
                   </Text>
                 </View>
               </View>
@@ -322,7 +326,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.allergies) > 0 && (
             <SectionCard
               icon={AlertTriangle} iconColor={colors.red[500]} iconBg={colors.red[50]}
-              title="Allergies" count={sectionCount(summary.allergies)}
+              title={t('insights.sections.allergies')} count={sectionCount(summary.allergies)}
               expanded={isExpanded('allergies')} onToggle={() => toggleSection('allergies')}>
               <View style={s.allergyRow}>
                 {summary.allergies.map((a, i) => (
@@ -339,13 +343,13 @@ export default function InsightsScreen() {
           {sectionCount(summary.upcoming_appointments) > 0 && (
             <SectionCard
               icon={Calendar} iconColor={colors.primary[700]} iconBg={colors.primary[50]}
-              title="Upcoming Appointments" count={sectionCount(summary.upcoming_appointments)}
+              title={t('insights.sections.upcomingAppointments')} count={sectionCount(summary.upcoming_appointments)}
               expanded={isExpanded('appts')} onToggle={() => toggleSection('appts')}>
               {summary.upcoming_appointments.map((appt, i) => (
                 <View key={appt.id || i} style={[s.apptCard, i < summary.upcoming_appointments.length - 1 && { marginBottom: 8 }]}>
                   <View style={s.apptDateBox}>
                     <Text style={s.apptDay}>{new Date(appt.start).getDate()}</Text>
-                    <Text style={s.apptMonth}>{new Date(appt.start).toLocaleDateString('en-SG', { month: 'short' })}</Text>
+                    <Text style={s.apptMonth}>{new Date(appt.start).toLocaleDateString(getAppLocaleTag(), { month: 'short' })}</Text>
                   </View>
                   <View style={s.apptInfo}>
                     <Text style={s.apptDoctor}>{appt.doctor}</Text>
@@ -364,14 +368,16 @@ export default function InsightsScreen() {
           {sectionCount(summary.recent_encounters) > 0 && (
             <SectionCard
               icon={Stethoscope} iconColor={colors.teal[700]} iconBg={colors.teal[50]}
-              title="Recent Encounters" count={sectionCount(summary.recent_encounters)}
+              title={t('insights.sections.recentEncounters')} count={sectionCount(summary.recent_encounters)}
               expanded={isExpanded('encounters')} onToggle={() => toggleSection('encounters')}>
               {summary.recent_encounters.map((enc, i) => (
                 <View key={enc.id || i} style={[s.encRow, i < summary.recent_encounters.length - 1 && s.labBorder]}>
                   <View style={[s.encStatusDot, enc.status === 'finished' ? { backgroundColor: colors.green[500] } : { backgroundColor: colors.amber[500] }]} />
                   <View style={s.encInfo}>
-                    <Text style={s.encType}>{enc.type || 'Visit'}</Text>
-                    <Text style={s.encDate}>{formatDate(enc.start)}{enc.status === 'finished' ? ' · Completed' : ''}</Text>
+                    <Text style={s.encType}>{enc.type || t('insights.encounterTypeVisit')}</Text>
+                    <Text style={s.encDate}>
+                      {formatDate(enc.start)}{enc.status === 'finished' ? t('insights.encCompleted') : ''}
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -382,7 +388,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.health_goals) > 0 && (
             <SectionCard
               icon={Target} iconColor={colors.primary[600]} iconBg={colors.primary[50]}
-              title="Health Goals" count={sectionCount(summary.health_goals)}
+              title={t('insights.sections.healthGoals')} count={sectionCount(summary.health_goals)}
               expanded={isExpanded('goals')} onToggle={() => toggleSection('goals')}>
               {summary.health_goals.map((goal, i) => {
                 const isAchieved = goal.achievement_status === 'achieved';
@@ -398,7 +404,7 @@ export default function InsightsScreen() {
                     </Text>
                     <View style={[s.goalBadge, isAchieved ? { backgroundColor: colors.green[50] } : { backgroundColor: colors.primary[50] }]}>
                       <Text style={[s.goalBadgeText, isAchieved ? { color: colors.green[600] } : { color: colors.primary[600] }]}>
-                        {isAchieved ? 'Achieved' : 'In Progress'}
+                        {isAchieved ? t('insights.goalAchieved') : t('insights.goalInProgress')}
                       </Text>
                     </View>
                   </View>
@@ -411,7 +417,7 @@ export default function InsightsScreen() {
           {sectionCount(summary.active_alerts) > 0 && (
             <SectionCard
               icon={Flag} iconColor={colors.red[500]} iconBg={colors.red[50]}
-              title="Active Alerts" count={sectionCount(summary.active_alerts)}
+              title={t('insights.sections.activeAlerts')} count={sectionCount(summary.active_alerts)}
               expanded={isExpanded('alerts')} onToggle={() => toggleSection('alerts')}>
               {summary.active_alerts.map((alert, i) => (
                 <View key={alert.id || i} style={s.alertRow}>
@@ -426,7 +432,7 @@ export default function InsightsScreen() {
           {summary.clinical_summary ? (
             <SectionCard
               icon={FileText} iconColor={colors.gray[600]} iconBg={colors.gray[100]}
-              title="Clinical Summary"
+              title={t('insights.sections.clinicalSummary')}
               expanded={isExpanded('clinical')} onToggle={() => toggleSection('clinical')}>
               <Text style={s.clinicalText}>{summary.clinical_summary}</Text>
             </SectionCard>
@@ -435,9 +441,7 @@ export default function InsightsScreen() {
           {/* Privacy note */}
           <View style={s.privacyNote}>
             <Shield size={12} color={colors.primary[600]} />
-            <Text style={s.privacyText}>
-              This summary is generated from your FHIR medical records. Share it with your doctor for a more productive visit.
-            </Text>
+            <Text style={s.privacyText}>{t('insights.privacyNote')}</Text>
           </View>
 
           <View style={{ height: 40 }} />
@@ -452,12 +456,14 @@ function SectionCard({ icon: Icon, iconColor, iconBg, title, count, expanded, on
   icon: any; iconColor: string; iconBg: string;
   title: string; count?: number;
   expanded: boolean; onToggle: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const a11y = `${title}${count ? t('insights.sectionItems', { count }) : ''}, ${expanded ? t('insights.collapse') : t('insights.expand')}`;
   return (
     <View style={s.sectionCard}>
       <TouchableOpacity style={s.sectionHeader} onPress={onToggle} activeOpacity={0.7}
-        accessibilityLabel={`${title}${count ? `, ${count} items` : ''}, ${expanded ? 'collapse' : 'expand'}`}
+        accessibilityLabel={a11y}
         accessibilityRole="button">
         <View style={[s.sectionIcon, { backgroundColor: iconBg }]}>
           <Icon size={16} color={iconColor} />

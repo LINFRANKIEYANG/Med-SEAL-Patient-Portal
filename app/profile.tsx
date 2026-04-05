@@ -1,17 +1,20 @@
 import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Switch, Alert, TextInput, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, User, Mail, Phone, Calendar, MapPin, Shield, Heart,
   ChevronRight, LogOut, Bell, Globe, Eye, Lock, Fingerprint,
   FileText, Building2, CircleUser,
 } from 'lucide-react-native';
 import { useAuth } from '../lib/auth';
-import { colors, typography, spacing, shadows } from '../lib/theme';
+import { colors, typography, spacing, shadows, APP_NAME, APP_VERSION } from '../lib/theme';
 import { searchResources, readResource } from '../lib/medplum';
+import { ScreenContainer, ServiceIdentityBlock } from '../components/ui';
+import { changeAppLanguage } from '../lib/i18n';
 
 export default function ProfileScreen() {
+  const { t, i18n } = useTranslation();
   const { user, logout } = useAuth();
   const [editMode, setEditMode] = useState(false);
   const [phone, setPhone] = useState('');
@@ -96,25 +99,38 @@ export default function ProfileScreen() {
 
 
   const handleLogout = () => {
-    Alert.alert('Log Out', 'Are you sure you want to log out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log Out', style: 'destructive', onPress: () => { logout(); router.replace('/login'); } },
+    Alert.alert(t('profile.logoutTitle'), t('profile.logoutMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.logoutConfirm'), style: 'destructive', onPress: () => { logout(); router.replace('/login'); } },
     ]);
   };
 
+  const openLanguagePicker = () => {
+    Alert.alert(t('settings.languagePromptTitle'), t('settings.languagePromptMessage'), [
+      { text: t('settings.languageEnglish'), onPress: () => { void changeAppLanguage('en'); } },
+      { text: t('settings.languageChinese'), onPress: () => { void changeAppLanguage('zh-CN'); } },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  const languageDisplay =
+    i18n.language === 'zh-CN' || (i18n.language ?? '').toLowerCase().startsWith('zh')
+      ? t('settings.languageChinese')
+      : t('settings.languageEnglish');
+
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      {/* NUHS Header */}
+    <ScreenContainer>
+      {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('profile.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">My Profile</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('profile.title')}</Text>
         <TouchableOpacity onPress={() => setEditMode(!editMode)}
-          accessibilityLabel={editMode ? 'Done editing' : 'Edit profile'} accessibilityRole="button"
+          accessibilityLabel={editMode ? t('profile.a11yDoneEdit') : t('profile.a11yEdit')} accessibilityRole="button"
           style={s.editBtn}>
-          <Text style={s.editText}>{editMode ? 'Done' : 'Edit'}</Text>
+          <Text style={s.editText}>{editMode ? t('common.done') : t('common.edit')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -127,12 +143,12 @@ export default function ProfileScreen() {
               {(user?.displayName || 'U').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)}
             </Text>
           </View>
-          <Text style={s.heroName}>{user?.displayName || 'User'}</Text>
+          <Text style={s.heroName}>{user?.displayName || t('common.user')}</Text>
           <Text style={s.heroEmail}>{user?.email}</Text>
           {user?.fhirPatientId && (
             <View style={s.nricBadge}>
               <Shield size={10} color={colors.primary[600]} />
-              <Text style={s.nricText}>NRIC: S****123A</Text>
+              <Text style={s.nricText}>{t('profile.nricMasked')}</Text>
             </View>
           )}
         </View>
@@ -143,37 +159,37 @@ export default function ProfileScreen() {
             <View style={[s.sectionIcon, { backgroundColor: colors.primary[50] }]}>
               <CircleUser size={16} color={colors.primary[600]} />
             </View>
-            <Text style={s.sectionTitle}>Personal Information</Text>
+            <Text style={s.sectionTitle}>{t('profile.personalInfo')}</Text>
           </View>
 
-          <InfoRow icon={User} label="Full Name" value={user?.displayName || 'User'} />
-          {age !== null && <InfoRow icon={Calendar} label="Date of Birth" value={`${user?.dateOfBirth} (Age ${age})`} />}
-          <InfoRow icon={Mail} label="Email" value={user?.email || '-'} />
+          <InfoRow icon={User} label={t('profile.fullName')} value={user?.displayName || t('common.user')} />
+          {age !== null && <InfoRow icon={Calendar} label={t('profile.dateOfBirth')} value={`${user?.dateOfBirth} ${t('profile.ageYears', { age })}`} />}
+          <InfoRow icon={Mail} label={t('profile.email')} value={user?.email || '-'} />
 
           {editMode ? (
             <View style={s.editRow}>
               <Phone size={14} color={colors.gray[400]} />
               <View style={{ flex: 1 }}>
-                <Text style={s.editLabel}>Phone</Text>
+                <Text style={s.editLabel}>{t('profile.phone')}</Text>
                 <TextInput style={s.editInput} value={phone} onChangeText={setPhone}
-                  keyboardType="phone-pad" accessibilityLabel="Phone number" />
+                  keyboardType="phone-pad" accessibilityLabel={t('profile.a11yPhone')} />
               </View>
             </View>
           ) : (
-            <InfoRow icon={Phone} label="Phone" value={phone} />
+            <InfoRow icon={Phone} label={t('profile.phone')} value={phone} />
           )}
 
           {editMode ? (
             <View style={s.editRow}>
               <MapPin size={14} color={colors.gray[400]} />
               <View style={{ flex: 1 }}>
-                <Text style={s.editLabel}>Address</Text>
+                <Text style={s.editLabel}>{t('profile.address')}</Text>
                 <TextInput style={[s.editInput, { height: 50 }]} value={address} onChangeText={setAddress}
-                  multiline accessibilityLabel="Address" />
+                  multiline accessibilityLabel={t('profile.a11yAddress')} />
               </View>
             </View>
           ) : (
-            <InfoRow icon={MapPin} label="Address" value={address} />
+            <InfoRow icon={MapPin} label={t('profile.address')} value={address} />
           )}
         </View>
 
@@ -183,19 +199,19 @@ export default function ProfileScreen() {
             <View style={[s.sectionIcon, { backgroundColor: colors.red[50] }]}>
               <Heart size={16} color={colors.red[500]} />
             </View>
-            <Text style={s.sectionTitle}>Medical Profile</Text>
+            <Text style={s.sectionTitle}>{t('profile.medicalProfile')}</Text>
           </View>
 
-          <InfoRow icon={FileText} label="Blood Type" value={bloodType} />
+          <InfoRow icon={FileText} label={t('profile.bloodType')} value={bloodType} />
 
           <View style={s.infoRow}>
             <View style={s.infoLeft}>
               <Shield size={14} color={colors.gray[400]} />
-              <Text style={s.infoLabel}>Allergies</Text>
+              <Text style={s.infoLabel}>{t('profile.allergies')}</Text>
             </View>
             <View style={s.allergyRow}>
               {loadingProfile ? <ActivityIndicator size="small" color={colors.primary[400]} /> :
-               allergies.length === 0 ? <Text style={s.infoValue}>None recorded</Text> :
+               allergies.length === 0 ? <Text style={s.infoValue}>{t('profile.noneRecorded')}</Text> :
                allergies.map((a) => (
                 <View key={a} style={s.allergyBadge}>
                   <Text style={s.allergyText}>{a}</Text>
@@ -207,7 +223,7 @@ export default function ProfileScreen() {
           <View style={s.infoRow}>
             <View style={s.infoLeft}>
               <Building2 size={14} color={colors.gray[400]} />
-              <Text style={s.infoLabel}>Primary Doctor</Text>
+              <Text style={s.infoLabel}>{t('profile.primaryDoctor')}</Text>
             </View>
             <Text style={s.infoValue}>{primaryDoctor}</Text>
           </View>
@@ -215,9 +231,9 @@ export default function ProfileScreen() {
           <View style={[s.infoRow, { borderBottomWidth: 0 }]}>
             <View style={s.infoLeft}>
               <Building2 size={14} color={colors.gray[400]} />
-              <Text style={s.infoLabel}>Primary Institution</Text>
+              <Text style={s.infoLabel}>{t('profile.primaryInstitution')}</Text>
             </View>
-            <Text style={s.infoValue}>Med-SEAL General Hospital</Text>
+            <Text style={s.infoValue}>{t('profile.institutionPlaceholder')}</Text>
           </View>
         </View>
 
@@ -227,14 +243,14 @@ export default function ProfileScreen() {
             <View style={[s.sectionIcon, { backgroundColor: colors.amber[50] }]}>
               <Phone size={16} color={colors.amber[600]} />
             </View>
-            <Text style={s.sectionTitle}>Emergency Contact</Text>
+            <Text style={s.sectionTitle}>{t('profile.emergencyContact')}</Text>
           </View>
-          <InfoRow icon={User} label="Name" value={emergencyContact.name} />
-          <InfoRow icon={Heart} label="Relationship" value={emergencyContact.relationship} />
+          <InfoRow icon={User} label={t('profile.name')} value={emergencyContact.name} />
+          <InfoRow icon={Heart} label={t('profile.relationship')} value={emergencyContact.relationship} />
           <View style={[s.infoRow, { borderBottomWidth: 0 }]}>
             <View style={s.infoLeft}>
               <Phone size={14} color={colors.gray[400]} />
-              <Text style={s.infoLabel}>Phone</Text>
+              <Text style={s.infoLabel}>{t('profile.phone')}</Text>
             </View>
             <Text style={s.infoValue}>{emergencyContact.phone}</Text>
           </View>
@@ -246,11 +262,11 @@ export default function ProfileScreen() {
             <View style={[s.sectionIcon, { backgroundColor: colors.green[50] }]}>
               <Bell size={16} color={colors.green[600]} />
             </View>
-            <Text style={s.sectionTitle}>Notifications</Text>
+            <Text style={s.sectionTitle}>{t('profile.notifications')}</Text>
           </View>
-          <ToggleRow label="Medication Reminders" desc="Push alerts for upcoming doses" value={notifMed} onToggle={setNotifMed} />
-          <ToggleRow label="Appointment Reminders" desc="24-hour and 1-hour reminders" value={notifAppt} onToggle={setNotifAppt} />
-          <ToggleRow label="Health Alerts" desc="Vital sign threshold warnings" value={notifHealth} onToggle={setNotifHealth} last />
+          <ToggleRow label={t('profile.notifMed')} desc={t('profile.notifMedDesc')} value={notifMed} onToggle={setNotifMed} />
+          <ToggleRow label={t('profile.notifAppt')} desc={t('profile.notifApptDesc')} value={notifAppt} onToggle={setNotifAppt} />
+          <ToggleRow label={t('profile.notifHealth')} desc={t('profile.notifHealthDesc')} value={notifHealth} onToggle={setNotifHealth} last />
         </View>
 
         {/* ── Security & Accessibility ── */}
@@ -259,37 +275,38 @@ export default function ProfileScreen() {
             <View style={[s.sectionIcon, { backgroundColor: colors.teal[50] }]}>
               <Lock size={16} color={colors.teal[600]} />
             </View>
-            <Text style={s.sectionTitle}>Security & Accessibility</Text>
+            <Text style={s.sectionTitle}>{t('profile.security')}</Text>
           </View>
-          <ToggleRow label="Biometric Login" desc="Use Face ID or fingerprint" value={biometric} onToggle={setBiometric}
+          <ToggleRow label={t('profile.biometric')} desc={t('profile.biometricDesc')} value={biometric} onToggle={setBiometric}
             icon={Fingerprint} />
-          <ToggleRow label="Large Text Mode" desc="Increase text size across the app" value={largeText} onToggle={setLargeText}
+          <ToggleRow label={t('profile.largeText')} desc={t('profile.largeTextDesc')} value={largeText} onToggle={setLargeText}
             icon={Eye} last />
         </View>
 
         {/* ── Language ── */}
-        <TouchableOpacity style={s.langCard} accessibilityLabel="Language: English" accessibilityRole="button">
+        <TouchableOpacity style={s.langCard} onPress={openLanguagePicker} accessibilityLabel={t('settings.a11yLanguage', { lang: languageDisplay })} accessibilityRole="button">
           <View style={[s.sectionIcon, { backgroundColor: colors.primary[50] }]}>
             <Globe size={16} color={colors.primary[600]} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.langLabel}>Language</Text>
-            <Text style={s.langValue}>English</Text>
+            <Text style={s.langLabel}>{t('settings.language')}</Text>
+            <Text style={s.langValue}>{languageDisplay}</Text>
           </View>
           <ChevronRight size={14} color={colors.gray[300]} />
         </TouchableOpacity>
 
         {/* ── Logout ── */}
         <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}
-          accessibilityLabel="Log out of your account" accessibilityRole="button">
+          accessibilityLabel={t('profile.a11yLogout')} accessibilityRole="button">
           <LogOut size={16} color={colors.red[500]} />
-          <Text style={s.logoutText}>Log Out</Text>
+          <Text style={s.logoutText}>{t('profile.logout')}</Text>
         </TouchableOpacity>
 
-        <Text style={s.version}>Med-SEAL Patient · v2.1.0</Text>
+        <ServiceIdentityBlock compact />
+        <Text style={s.version}>{t('profile.versionLine', { appName: APP_NAME, version: APP_VERSION })}</Text>
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
@@ -310,6 +327,7 @@ function InfoRow({ icon: Icon, label, value }: { icon: any; label: string; value
 function ToggleRow({ label, desc, value, onToggle, icon: Icon, last }: {
   label: string; desc: string; value: boolean; onToggle: (v: boolean) => void; icon?: any; last?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={[s.toggleRow, !last && s.toggleBorder]}>
       {Icon && (
@@ -326,7 +344,7 @@ function ToggleRow({ label, desc, value, onToggle, icon: Icon, last }: {
         onValueChange={onToggle}
         trackColor={{ false: colors.gray[200], true: colors.primary[400] }}
         thumbColor={value ? colors.primary[600] : colors.gray[100]}
-        accessibilityLabel={`${label} ${value ? 'enabled' : 'disabled'}`}
+        accessibilityLabel={t('profile.toggleA11y', { label, state: value ? t('profile.toggleOn') : t('profile.toggleOff') })}
       />
     </View>
   );
@@ -336,7 +354,7 @@ function ToggleRow({ label, desc, value, onToggle, icon: Icon, last }: {
    STYLES
    ════════════════════════════════════════ */
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f7fa' },
+  safe: { flex: 1, backgroundColor: colors.surfaceMuted },
   headerBar: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg,
     paddingVertical: 12, backgroundColor: colors.white,

@@ -1,0 +1,29 @@
+{
+  "checkin": {
+    "title": "健康随访",
+    "completeHeader": "随访已完成",
+    "completeTitle": "随访已完成",
+    "completeScore": "您的得分：{{score}} / {{max}}",
+    "completeMsg": "您的反馈有助于我们了解您的状态并提供更合适的支持。",
+    "submitResponses": "提交回答",
+    "backHome": "返回首页",
+    "a11ySubmit": "提交您的回答",
+    "a11yBackHome": "返回首页",
+    "a11yPreviousQuestion": "上一题",
+    "a11yBackSelection": "返回问卷选择",
+    "questionLead": "过去两周内，以下情况困扰您的频率：",
+    "progressA11y": "进度 {{percent}}%",
+    "optionSelectedSuffix": "，已选",
+    "submittedTitle": "已提交",
+    "submittedBody": "您的回答已记录，谢谢！",
+    "heroTitle": "您最近感觉怎么样？",
+    "heroDescription": "花几分钟完成随访，有助于我们了解您的情况并提供恰当支持。",
+    "availableTitle": "可选随访",
+    "moodCheckin": "情绪随访",
+    "diabetesWellbeing": "糖尿病身心随访",
+    "questionsMeta": "共 {{count}} 题 · 约 {{minutes}} 分钟",
+    "a11yStart": "开始{{name}}，共 {{count}} 题",
+    "historyTitle": "得分记录",
+    "a11yBack": "返回"
+  }
+}

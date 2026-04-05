@@ -1,20 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { ArrowLeft, AlertTriangle, AlertCircle, Info, CheckCircle2, Clock } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { getEscalationFlags, type EscalationFlag } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
-
-const LEVEL_CONFIG: Record<string, { icon: any; color: string; bg: string; label: string }> = {
-  high: { icon: AlertTriangle, color: colors.red[600], bg: colors.red[50], label: 'High Priority' },
-  medium: { icon: AlertCircle, color: colors.amber[600], bg: colors.amber[50], label: 'Medium' },
-  low: { icon: Info, color: colors.primary[600], bg: colors.primary[50], label: 'Low' },
-};
+import { getAppLocaleTag } from '../lib/i18n/format';
 
 export default function EscalationsScreen() {
+  const { t } = useTranslation();
   const [flags, setFlags] = useState<EscalationFlag[]>([]);
   const [filter, setFilter] = useState<'all' | 'active' | 'resolved'>('all');
+
+  const LEVEL_CONFIG = useMemo((): Record<string, { icon: any; color: string; bg: string; label: string }> => ({
+    high: { icon: AlertTriangle, color: colors.red[600], bg: colors.red[50], label: t('escalations.levelHigh') },
+    medium: { icon: AlertCircle, color: colors.amber[600], bg: colors.amber[50], label: t('escalations.levelMedium') },
+    low: { icon: Info, color: colors.primary[600], bg: colors.primary[50], label: t('escalations.levelLow') },
+  }), [t]);
+
+  const filterLabels = useMemo(() => ({
+    all: t('escalations.filterAll'),
+    active: t('escalations.filterActive'),
+    resolved: t('escalations.filterResolved'),
+  }), [t]);
 
   useEffect(() => { getEscalationFlags().then(setFlags); }, []);
 
@@ -26,10 +35,10 @@ export default function EscalationsScreen() {
       {/* NUHS Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Health Alerts</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('escalations.screenHeader')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
@@ -38,27 +47,30 @@ export default function EscalationsScreen() {
         <View style={s.summaryCard}>
           <View style={s.summaryItem}>
             <Text style={[s.summaryNum, { color: activeCount > 0 ? colors.red[500] : colors.green[600] }]}>{activeCount}</Text>
-            <Text style={s.summaryLabel}>Active</Text>
+            <Text style={s.summaryLabel}>{t('escalations.summaryActive')}</Text>
           </View>
           <View style={s.summaryDivider} />
           <View style={s.summaryItem}>
             <Text style={s.summaryNum}>{flags.filter((f) => f.status === 'resolved').length}</Text>
-            <Text style={s.summaryLabel}>Resolved</Text>
+            <Text style={s.summaryLabel}>{t('escalations.summaryResolved')}</Text>
           </View>
           <View style={s.summaryDivider} />
           <View style={s.summaryItem}>
             <Text style={s.summaryNum}>{flags.length}</Text>
-            <Text style={s.summaryLabel}>Total</Text>
+            <Text style={s.summaryLabel}>{t('escalations.summaryTotal')}</Text>
           </View>
         </View>
 
         {/* Filter chips */}
-        <View style={s.filterRow} accessibilityRole="radiogroup" accessibilityLabel="Filter alerts">
+        <View style={s.filterRow} accessibilityRole="radiogroup" accessibilityLabel={t('escalations.filterA11yGroup')}>
           {(['all', 'active', 'resolved'] as const).map((f) => (
             <TouchableOpacity key={f} style={[s.filterChip, filter === f && s.filterActive]} onPress={() => setFilter(f)}
-              accessibilityLabel={`${f.charAt(0).toUpperCase() + f.slice(1)} alerts${filter === f ? ', selected' : ''}`}
+              accessibilityLabel={t('escalations.filterA11y', {
+                label: filterLabels[f],
+                selected: filter === f ? t('escalations.filterSelected') : '',
+              })}
               accessibilityRole="radio">
-              <Text style={[s.filterText, filter === f && s.filterTextActive]}>{f.charAt(0).toUpperCase() + f.slice(1)}</Text>
+              <Text style={[s.filterText, filter === f && s.filterTextActive]}>{filterLabels[f]}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -67,14 +79,18 @@ export default function EscalationsScreen() {
         {filtered.length === 0 ? (
           <View style={s.emptyCard}>
             <CheckCircle2 size={32} color={colors.green[400]} />
-            <Text style={s.emptyText}>No alerts in this category</Text>
+            <Text style={s.emptyText}>{t('escalations.emptyCategory')}</Text>
           </View>
         ) : filtered.map((flag) => {
           const cfg = LEVEL_CONFIG[flag.level] || LEVEL_CONFIG.low;
           const Icon = cfg.icon;
           return (
             <View key={flag.id} style={[s.card, flag.status === 'resolved' && { opacity: 0.6 }]}
-              accessibilityLabel={`${cfg.label} alert: ${flag.category}. ${flag.description}`}>
+              accessibilityLabel={t('escalations.cardA11y', {
+                level: cfg.label,
+                category: flag.category,
+                description: flag.description,
+              })}>
               <View style={s.cardTop}>
                 <View style={[s.iconCircle, { backgroundColor: cfg.bg }]}>
                   <Icon size={16} color={cfg.color} />
@@ -91,11 +107,17 @@ export default function EscalationsScreen() {
               </View>
               <View style={s.cardFooter}>
                 <Clock size={12} color={colors.gray[400]} />
-                <Text style={s.cardDate}>{new Date(flag.createdAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+                <Text style={s.cardDate}>{new Date(flag.createdAt).toLocaleDateString(getAppLocaleTag(), { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
                 {flag.status === 'resolved' && (
                   <>
                     <CheckCircle2 size={12} color={colors.green[500]} />
-                    <Text style={[s.cardDate, { color: colors.green[600] }]}>Resolved {flag.resolvedAt ? new Date(flag.resolvedAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : ''}</Text>
+                    <Text style={[s.cardDate, { color: colors.green[600] }]}>
+                      {t('escalations.resolvedWithDate', {
+                        date: flag.resolvedAt
+                          ? new Date(flag.resolvedAt).toLocaleDateString(getAppLocaleTag(), { day: 'numeric', month: 'short' })
+                          : '',
+                      })}
+                    </Text>
                   </>
                 )}
               </View>

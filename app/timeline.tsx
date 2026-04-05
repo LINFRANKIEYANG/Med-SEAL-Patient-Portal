@@ -1,28 +1,31 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ArrowLeft, Heart, Pill, Stethoscope, Bell, Target, TestTube, AlertTriangle, BookOpen, Activity, Calendar } from 'lucide-react-native';
+import { ArrowLeft, Pill, Stethoscope, Bell, Target, TestTube, AlertTriangle, BookOpen, Activity, Calendar } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { getUnifiedTimeline, type TimelineEvent, type TimelineEventType } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 import { useAuth } from '../lib/auth';
-
-const TYPE_CONFIG: Record<TimelineEventType, { icon: any; color: string; bg: string; label: string }> = {
-  vital: { icon: Activity, color: colors.red[500], bg: colors.red[50], label: 'Vital' },
-  medication: { icon: Pill, color: colors.primary[600], bg: colors.primary[50], label: 'Medication' },
-  visit: { icon: Stethoscope, color: colors.teal[600], bg: colors.teal[50], label: 'Visit' },
-  nudge: { icon: Bell, color: colors.amber[600], bg: colors.amber[50], label: 'Nudge' },
-  goal: { icon: Target, color: colors.green[600], bg: colors.green[50], label: 'Goal' },
-  lab: { icon: TestTube, color: colors.primary[700], bg: colors.primary[50], label: 'Lab' },
-  escalation: { icon: AlertTriangle, color: colors.red[600], bg: colors.red[50], label: 'Alert' },
-  education: { icon: BookOpen, color: colors.teal[700], bg: colors.teal[50], label: 'Education' },
-};
+import { getAppLocaleTag } from '../lib/i18n/format';
 
 export default function TimelineScreen() {
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId;
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [activeFilters, setActiveFilters] = useState<Set<TimelineEventType>>(new Set());
+
+  const TYPE_CONFIG = useMemo((): Record<TimelineEventType, { icon: any; color: string; bg: string; label: string }> => ({
+    vital: { icon: Activity, color: colors.red[500], bg: colors.red[50], label: t('timeline.types.vital') },
+    medication: { icon: Pill, color: colors.primary[600], bg: colors.primary[50], label: t('timeline.types.medication') },
+    visit: { icon: Stethoscope, color: colors.teal[600], bg: colors.teal[50], label: t('timeline.types.visit') },
+    nudge: { icon: Bell, color: colors.amber[600], bg: colors.amber[50], label: t('timeline.types.nudge') },
+    goal: { icon: Target, color: colors.green[600], bg: colors.green[50], label: t('timeline.types.goal') },
+    lab: { icon: TestTube, color: colors.primary[700], bg: colors.primary[50], label: t('timeline.types.lab') },
+    escalation: { icon: AlertTriangle, color: colors.red[600], bg: colors.red[50], label: t('timeline.types.escalation') },
+    education: { icon: BookOpen, color: colors.teal[700], bg: colors.teal[50], label: t('timeline.types.education') },
+  }), [t]);
 
   useEffect(() => { if (pid) getUnifiedTimeline(pid).then(setEvents); }, [pid]);
 
@@ -36,22 +39,25 @@ export default function TimelineScreen() {
 
   const filtered = activeFilters.size === 0 ? events : events.filter((e) => activeFilters.has(e.type));
 
-  // Group by date
-  const grouped: Record<string, TimelineEvent[]> = {};
-  filtered.forEach((e) => {
-    const day = new Date(e.date).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
-    if (!grouped[day]) grouped[day] = [];
-    grouped[day].push(e);
-  });
+  const grouped = useMemo(() => {
+    const g: Record<string, TimelineEvent[]> = {};
+    const loc = getAppLocaleTag();
+    filtered.forEach((e) => {
+      const day = new Date(e.date).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
+      if (!g[day]) g[day] = [];
+      g[day].push(e);
+    });
+    return g;
+  }, [filtered, i18n.language]);
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Health Timeline</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('timeline.screenHeader')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
@@ -64,7 +70,8 @@ export default function TimelineScreen() {
             return (
               <TouchableOpacity key={type} style={[s.chip, isActive && { backgroundColor: cfg.color, borderColor: cfg.color }]}
                 onPress={() => toggleFilter(type)}
-                accessibilityLabel={`${cfg.label} filter${isActive ? ', active' : ''}`} accessibilityRole="checkbox">
+                accessibilityLabel={t('timeline.filterA11y', { label: cfg.label, active: isActive ? t('timeline.filterActive') : '' })}
+                accessibilityRole="checkbox">
                 <cfg.icon size={12} color={isActive ? colors.white : cfg.color} />
                 <Text style={[s.chipText, isActive && { color: colors.white }]}>{cfg.label}</Text>
               </TouchableOpacity>

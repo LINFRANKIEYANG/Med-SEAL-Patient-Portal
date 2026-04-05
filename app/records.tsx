@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, FileText, FlaskConical, Scan, ClipboardList, Pill, Scissors,
   TrendingUp, TrendingDown, AlertTriangle, CheckCircle, ChevronRight,
@@ -14,8 +15,11 @@ import {
   type Encounter, type LabResult, type PrescribedMedicine, type MedicalRecord,
   type Allergy, type ImmunizationRecord, type VitalSign, type ProcedureRecord,
 } from '../lib/services';
-import { colors, typography, spacing, shadows } from '../lib/theme';
+import { colors, typography, spacing, shadows, touchTargets } from '../lib/theme';
 import { useAuth } from '../lib/auth';
+import { ScreenContainer, LoadingState, ErrorState, EmptyState, HelpFooter } from '../components/ui';
+import i18n from '../lib/i18n/config';
+import { formatAppDate } from '../lib/i18n/format';
 
 function openDocument(rec: MedicalRecord) {
   if (rec.url) {
@@ -24,18 +28,9 @@ function openDocument(rec: MedicalRecord) {
       params: { title: rec.title, url: rec.url, mimeType: rec.mimeType || '' },
     } as any);
   } else {
-    Alert.alert(rec.title, rec.summary || 'No document file attached.');
+    Alert.alert(rec.title, rec.summary || i18n.t('records.noDocumentFile'));
   }
 }
-
-/* ── Config ── */
-const ENC_TYPE: Record<string, { label: string; icon: any; color: string; bg: string }> = {
-  outpatient: { label: 'Outpatient', icon: Building2, color: colors.primary[600], bg: colors.primary[50] },
-  inpatient: { label: 'Inpatient', icon: Building2, color: colors.red[500], bg: colors.red[50] },
-  emergency: { label: 'Emergency', icon: AlertTriangle, color: colors.red[600], bg: colors.red[100] },
-  'day-surgery': { label: 'Day Surgery', icon: Scissors, color: colors.teal[600], bg: colors.teal[50] },
-  telehealth: { label: 'Telehealth', icon: Video, color: colors.green[600], bg: colors.green[50] },
-};
 
 const REC_ICON: Record<string, { icon: any; color: string; bg: string }> = {
   lab: { icon: FlaskConical, color: colors.amber[600], bg: colors.amber[50] },
@@ -47,22 +42,9 @@ const REC_ICON: Record<string, { icon: any; color: string; bg: string }> = {
 };
 
 type FilterTab = 'all' | 'labs' | 'meds' | 'docs' | 'procedures';
-const FILTER_TABS: { key: FilterTab; label: string; icon: any }[] = [
-  { key: 'all', label: 'All', icon: ClipboardList },
-  { key: 'labs', label: 'Labs', icon: FlaskConical },
-  { key: 'meds', label: 'Meds', icon: Pill },
-  { key: 'docs', label: 'Documents', icon: FileText },
-  { key: 'procedures', label: 'Procedures', icon: Scissors },
-];
-
-function labStat(st: LabResult['status']) {
-  if (st === 'high') return { label: 'HIGH', color: colors.red[500], bg: colors.red[50], icon: TrendingUp };
-  if (st === 'low') return { label: 'LOW', color: colors.amber[600], bg: colors.amber[50], icon: TrendingDown };
-  if (st === 'critical') return { label: 'CRITICAL', color: colors.red[600], bg: colors.red[100], icon: AlertTriangle };
-  return { label: 'Normal', color: colors.green[600], bg: colors.green[50], icon: CheckCircle };
-}
 
 export default function RecordsScreen() {
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId;
   const [encounters, setEncounters] = useState<Encounter[]>([]);
@@ -71,21 +53,53 @@ export default function RecordsScreen() {
   const [selectedEnc, setSelectedEnc] = useState<Encounter | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (pid) {
-      (async () => {
-        const [encs, allergiesData, immData] = await Promise.all([
-          getEncounters(pid),
-          getPatientAllergies(pid),
-          getImmunizations(pid),
-        ]);
-        setEncounters(encs);
-        setAllergies(allergiesData);
-        setImmunizations(immData);
-      })();
+  const ENC_TYPE = useMemo(() => ({
+    outpatient: { label: t('records.encTypeOutpatient'), icon: Building2, color: colors.primary[600], bg: colors.primary[50] },
+    inpatient: { label: t('records.encTypeInpatient'), icon: Building2, color: colors.red[500], bg: colors.red[50] },
+    emergency: { label: t('records.encTypeEmergency'), icon: AlertTriangle, color: colors.red[600], bg: colors.red[100] },
+    'day-surgery': { label: t('records.encTypeDaySurgery'), icon: Scissors, color: colors.teal[600], bg: colors.teal[50] },
+    telehealth: { label: t('records.encTypeTelehealth'), icon: Video, color: colors.green[600], bg: colors.green[50] },
+  }), [t]);
+
+  const FILTER_TABS: { key: FilterTab; label: string; icon: typeof ClipboardList }[] = useMemo(() => [
+    { key: 'all', label: t('records.filterAll'), icon: ClipboardList },
+    { key: 'labs', label: t('records.filterLabs'), icon: FlaskConical },
+    { key: 'meds', label: t('records.filterMedications'), icon: Pill },
+    { key: 'docs', label: t('records.filterDocuments'), icon: FileText },
+    { key: 'procedures', label: t('records.filterProcedures'), icon: Scissors },
+  ], [t]);
+
+  const labStat = useCallback((st: LabResult['status']) => {
+    if (st === 'high') return { label: t('records.labHigh'), color: colors.red[500], bg: colors.red[50], icon: TrendingUp };
+    if (st === 'low') return { label: t('records.labLow'), color: colors.amber[600], bg: colors.amber[50], icon: TrendingDown };
+    if (st === 'critical') return { label: t('records.labCritical'), color: colors.red[600], bg: colors.red[100], icon: AlertTriangle };
+    return { label: t('records.labNormal'), color: colors.green[600], bg: colors.green[50], icon: CheckCircle };
+  }, [t]);
+
+  const loadRecords = useCallback(async () => {
+    if (!pid) { setLoading(false); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      const [encs, allergiesData, immData] = await Promise.all([
+        getEncounters(pid),
+        getPatientAllergies(pid),
+        getImmunizations(pid),
+      ]);
+      setEncounters(encs);
+      setAllergies(allergiesData);
+      setImmunizations(immData);
+    } catch {
+      setError(t('records.errorDescription'));
+    } finally {
+      setLoading(false);
     }
-  }, [pid]);
+  }, [pid, t]);
+
+  useEffect(() => { loadRecords(); }, [loadRecords]);
 
   // Filtered encounters
   const filteredEncounters = useMemo(() => {
@@ -115,7 +129,6 @@ export default function RecordsScreen() {
 
   const totalTests = encounters.reduce((a, e) => a + e.labResults.length, 0);
   const flagged = encounters.reduce((a, e) => a + e.labResults.filter((r) => r.status !== 'normal').length, 0);
-  const totalProcedures = encounters.reduce((a, e) => a + e.procedures.length, 0);
 
   /* ════════════════════════════════════════
      DETAIL VIEW (full-page)
@@ -130,10 +143,10 @@ export default function RecordsScreen() {
       <SafeAreaView style={s.safe} edges={['top']}>
         <View style={s.headerBar}>
           <TouchableOpacity style={s.backBtn} onPress={() => setSelectedEnc(null)}
-            accessibilityLabel="Go back to records list" accessibilityRole="button">
+            accessibilityLabel={t('records.a11yBackDetail')} accessibilityRole="button">
             <ArrowLeft size={20} color={colors.gray[700]} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Encounter Details</Text>
+          <Text style={s.headerTitle}>{t('records.encounterDetail')}</Text>
         </View>
 
         <ScrollView style={s.detailScroll} showsVerticalScrollIndicator={false}>
@@ -142,7 +155,7 @@ export default function RecordsScreen() {
             <View style={s.allergyBanner}>
               <AlertTriangle size={16} color={colors.red[600]} />
               <View style={{ flex: 1 }}>
-                <Text style={s.allergyBannerTitle}>Known Allergies</Text>
+                <Text style={s.allergyBannerTitle}>{t('records.knownAllergies')}</Text>
                 <Text style={s.allergyBannerText}>
                   {allergies.filter(a => a.status === 'active').map(a => a.substance).join(', ')}
                 </Text>
@@ -155,7 +168,11 @@ export default function RecordsScreen() {
             <View style={s.heroDateRow}>
               <View style={s.heroDBlock}>
                 <Text style={s.heroDDay}>{new Date(enc.date).getDate()}</Text>
-                <Text style={s.heroDMonth}>{new Date(enc.date).toLocaleDateString('en-SG', { month: 'short' }).toUpperCase()}</Text>
+                <Text style={s.heroDMonth}>
+                  {(i18n.language.startsWith('zh')
+                    ? formatAppDate(enc.date, { month: 'short' })
+                    : formatAppDate(enc.date, { month: 'short' }).toUpperCase())}
+                </Text>
                 <Text style={s.heroDYear}>{new Date(enc.date).getFullYear()}</Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -186,13 +203,13 @@ export default function RecordsScreen() {
               <View style={[s.sectionIcon, { backgroundColor: colors.primary[50] }]}>
                 <Stethoscope size={16} color={colors.primary[600]} />
               </View>
-              <Text style={s.sectionTitle}>Doctor's Summary</Text>
+              <Text style={s.sectionTitle}>{t('records.doctorSummary')}</Text>
             </View>
             <Text style={s.summaryText}>{enc.doctorSummary}</Text>
 
             {enc.diagnosis.length > 0 && (
               <View style={s.diagSection}>
-                <Text style={s.diagLabel}>DIAGNOSIS</Text>
+                <Text style={s.diagLabel}>{t('records.diagnosis')}</Text>
                 {enc.diagnosis.map((d, i) => (
                   <View key={i} style={s.diagRow}>
                     <View style={s.diagDot} />
@@ -217,7 +234,7 @@ export default function RecordsScreen() {
                 <View style={[s.sectionIcon, { backgroundColor: colors.teal[50] }]}>
                   <Activity size={16} color={colors.teal[600]} />
                 </View>
-                <Text style={s.sectionTitle}>Vitals Recorded</Text>
+                <Text style={s.sectionTitle}>{t('records.vitalsRecorded')}</Text>
                 <Text style={s.sectionCount}>{enc.vitals.length}</Text>
               </View>
               <View style={s.vitalsGrid}>
@@ -239,10 +256,10 @@ export default function RecordsScreen() {
                 <View style={[s.sectionIcon, { backgroundColor: colors.amber[50] }]}>
                   <FlaskConical size={16} color={colors.amber[600]} />
                 </View>
-                <Text style={s.sectionTitle}>Lab Results</Text>
+                <Text style={s.sectionTitle}>{t('records.labResults')}</Text>
                 {abnormal > 0 && (
                   <View style={s.flagPill}>
-                    <Text style={s.flagPillText}>{abnormal} flagged</Text>
+                    <Text style={s.flagPillText}>{t('records.flaggedCount', { count: abnormal })}</Text>
                   </View>
                 )}
               </View>
@@ -254,7 +271,7 @@ export default function RecordsScreen() {
                   <View key={lr.id} style={s.labRow}>
                     <View style={s.labInfo}>
                       <Text style={s.labName}>{lr.testName}</Text>
-                      <Text style={s.labRef}>Ref: {lr.referenceRange}</Text>
+                      <Text style={s.labRef}>{t('records.refRange', { range: lr.referenceRange })}</Text>
                     </View>
                     <View style={s.labValCol}>
                       <Text style={[s.labValue, lr.status !== 'normal' && { color: si.color }]}>{lr.value}</Text>
@@ -270,7 +287,14 @@ export default function RecordsScreen() {
 
               {enc.labResults.filter((lr) => lr.notes).map((lr) => (
                 <View key={`n-${lr.id}`} style={s.noteBar}>
-                  <Text style={s.noteText}>📝 <Text style={{ fontFamily: typography.fontFamilySemiBold }}>{lr.testName}:</Text> {lr.notes}</Text>
+                  <Text style={s.noteText}>
+                    📝{' '}
+                    <Text style={{ fontFamily: typography.fontFamilySemiBold }}>
+                      {t('records.labNoteTestName', { name: lr.testName })}
+                    </Text>
+                    {' '}
+                    {lr.notes}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -283,7 +307,7 @@ export default function RecordsScreen() {
                 <View style={[s.sectionIcon, { backgroundColor: colors.red[50] }]}>
                   <Pill size={16} color={colors.red[500]} />
                 </View>
-                <Text style={s.sectionTitle}>Prescribed Medicines</Text>
+                <Text style={s.sectionTitle}>{t('records.prescribedMedicines')}</Text>
                 <Text style={s.sectionCount}>{enc.prescriptions.length}</Text>
               </View>
 
@@ -294,21 +318,21 @@ export default function RecordsScreen() {
                     {rx.isNew && (
                       <View style={s.newBadge}>
                         <Plus size={8} color={colors.white} />
-                        <Text style={s.newBadgeText}>NEW</Text>
+                        <Text style={s.newBadgeText}>{t('records.newBadge')}</Text>
                       </View>
                     )}
                   </View>
                   <View style={s.rxDetails}>
                     <View style={s.rxDetail}>
-                      <Text style={s.rxLabel}>DOSAGE</Text>
+                      <Text style={s.rxLabel}>{t('records.dosage')}</Text>
                       <Text style={s.rxValue}>{rx.dosage}</Text>
                     </View>
                     <View style={s.rxDetail}>
-                      <Text style={s.rxLabel}>FREQUENCY</Text>
+                      <Text style={s.rxLabel}>{t('records.frequency')}</Text>
                       <Text style={s.rxValue}>{rx.frequency}</Text>
                     </View>
                     <View style={s.rxDetail}>
-                      <Text style={s.rxLabel}>DURATION</Text>
+                      <Text style={s.rxLabel}>{t('records.duration')}</Text>
                       <Text style={s.rxValue}>{rx.duration}</Text>
                     </View>
                   </View>
@@ -327,7 +351,7 @@ export default function RecordsScreen() {
                 <View style={[s.sectionIcon, { backgroundColor: colors.gray[100] }]}>
                   <Scissors size={16} color={colors.gray[600]} />
                 </View>
-                <Text style={s.sectionTitle}>Procedures</Text>
+                <Text style={s.sectionTitle}>{t('records.procedures')}</Text>
                 <Text style={s.sectionCount}>{enc.procedures.length}</Text>
               </View>
               {enc.procedures.map((proc) => (
@@ -340,7 +364,7 @@ export default function RecordsScreen() {
                   <View style={[s.labBadge, { backgroundColor: proc.status === 'completed' ? colors.green[50] : colors.amber[50] }]}>
                     <CheckCircle size={10} color={proc.status === 'completed' ? colors.green[600] : colors.amber[600]} />
                     <Text style={[s.labBadgeText, { color: proc.status === 'completed' ? colors.green[600] : colors.amber[600] }]}>
-                      {proc.status === 'completed' ? 'Done' : proc.status}
+                      {proc.status === 'completed' ? t('records.procedureDone') : proc.status}
                     </Text>
                   </View>
                 </View>
@@ -355,7 +379,7 @@ export default function RecordsScreen() {
                 <View style={[s.sectionIcon, { backgroundColor: colors.green[50] }]}>
                   <FileText size={16} color={colors.green[600]} />
                 </View>
-                <Text style={s.sectionTitle}>Documents</Text>
+                <Text style={s.sectionTitle}>{t('records.documents')}</Text>
               </View>
               {enc.records.map((rec) => {
                 const rcfg = REC_ICON[rec.type];
@@ -365,7 +389,7 @@ export default function RecordsScreen() {
                   <TouchableOpacity key={rec.id} style={s.docRow}
                     onPress={() => openDocument(rec)}
                     activeOpacity={0.7}
-                    accessibilityLabel={`${rec.title}, tap to view`}
+                    accessibilityLabel={t('records.a11yDocument', { title: rec.title })}
                     accessibilityRole="button">
                     <View style={[s.docIcon, { backgroundColor: rcfg?.bg || colors.gray[100] }]}>
                       <RIcon size={14} color={rcfg?.color || colors.gray[500]} />
@@ -376,7 +400,7 @@ export default function RecordsScreen() {
                     </View>
                     {hasPdf && (
                       <View style={s.pdfBadge}>
-                        <Text style={s.pdfBadgeText}>PDF</Text>
+                        <Text style={s.pdfBadgeText}>{t('records.pdf')}</Text>
                       </View>
                     )}
                     <ChevronRight size={14} color={colors.gray[300]} />
@@ -395,15 +419,52 @@ export default function RecordsScreen() {
   /* ════════════════════════════════════════
      ENCOUNTER LIST (enterprise view)
      ════════════════════════════════════════ */
+
+  if (loading) {
+    return (
+      <ScreenContainer>
+        <View style={s.headerBar}>
+          <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
+            accessibilityLabel={t('records.a11yBack')} accessibilityRole="button">
+            <ArrowLeft size={20} color={colors.gray[700]} />
+          </TouchableOpacity>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('records.title')}</Text>
+        </View>
+        <LoadingState message={t('records.loading')} />
+      </ScreenContainer>
+    );
+  }
+
+  if (error) {
+    return (
+      <ScreenContainer>
+        <View style={s.headerBar}>
+          <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
+            accessibilityLabel={t('records.a11yBack')} accessibilityRole="button">
+            <ArrowLeft size={20} color={colors.gray[700]} />
+          </TouchableOpacity>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('records.title')}</Text>
+        </View>
+        <ErrorState
+          title={t('records.errorTitle')}
+          description={error}
+          onRetry={loadRecords}
+          retryLabel={t('common.tryAgain')}
+        />
+        <HelpFooter />
+      </ScreenContainer>
+    );
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('records.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Medical Records</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('records.title')}</Text>
       </View>
 
       <ScrollView style={s.listScroll} showsVerticalScrollIndicator={false}>
@@ -412,14 +473,14 @@ export default function RecordsScreen() {
           <Search size={16} color={colors.gray[400]} />
           <TextInput
             style={s.searchInput}
-            placeholder="Search records, doctors, diagnoses..."
+            placeholder={t('records.searchPlaceholder')}
             placeholderTextColor={colors.gray[400]}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            accessibilityLabel="Search medical records"
+            accessibilityLabel={t('records.a11ySearch')}
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
+            <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel={t('records.a11yClearSearch')}>
               <XCircle size={16} color={colors.gray[400]} />
             </TouchableOpacity>
           )}
@@ -430,7 +491,7 @@ export default function RecordsScreen() {
           <View style={s.allergyBanner}>
             <AlertTriangle size={16} color={colors.red[600]} />
             <View style={{ flex: 1 }}>
-              <Text style={s.allergyBannerTitle}>Known Allergies</Text>
+              <Text style={s.allergyBannerTitle}>{t('records.knownAllergies')}</Text>
               <Text style={s.allergyBannerText}>
                 {allergies.filter(a => a.status === 'active').map(a => {
                   const sev = a.severity === 'severe' ? ' 🔴' : a.severity === 'moderate' ? ' 🟡' : '';
@@ -445,21 +506,21 @@ export default function RecordsScreen() {
         <View style={s.statsRow}>
           <View style={s.statCard}>
             <Text style={s.statNum}>{encounters.length}</Text>
-            <Text style={s.statLabel}>Visits</Text>
+            <Text style={s.statLabel}>{t('records.visits')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={s.statNum}>{totalTests}</Text>
-            <Text style={s.statLabel}>Lab Tests</Text>
+            <Text style={s.statLabel}>{t('records.labTests')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={[s.statNum, flagged > 0 ? { color: colors.red[500] } : { color: colors.green[600] }]}>
               {flagged}
             </Text>
-            <Text style={s.statLabel}>Flagged</Text>
+            <Text style={s.statLabel}>{t('records.flagged')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={s.statNum}>{allergies.filter(a => a.status === 'active').length}</Text>
-            <Text style={s.statLabel}>Allergies</Text>
+            <Text style={s.statLabel}>{t('records.allergies')}</Text>
           </View>
         </View>
 
@@ -473,7 +534,7 @@ export default function RecordsScreen() {
               <TouchableOpacity key={tab.key}
                 style={[s.filterPill, isActive && s.filterPillActive]}
                 onPress={() => setActiveFilter(tab.key)}
-                accessibilityLabel={`Filter by ${tab.label}`}
+                accessibilityLabel={t('records.a11yFilter', { label: tab.label })}
                 accessibilityRole="button">
                 <TabIcon size={12} color={isActive ? colors.white : colors.gray[500]} />
                 <Text style={[s.filterPillText, isActive && s.filterPillTextActive]}>{tab.label}</Text>
@@ -489,7 +550,7 @@ export default function RecordsScreen() {
               <View style={[s.sectionIcon, { backgroundColor: colors.green[50] }]}>
                 <Syringe size={16} color={colors.green[600]} />
               </View>
-              <Text style={s.sectionTitle}>Immunizations</Text>
+              <Text style={s.sectionTitle}>{t('records.immunizations')}</Text>
               <Text style={s.sectionCount}>{immunizations.length}</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -500,9 +561,9 @@ export default function RecordsScreen() {
                   <View>
                     <Text style={s.immunName}>{imm.vaccine}</Text>
                     <Text style={s.immunDate}>
-                      {imm.date ? new Date(imm.date).toLocaleDateString('en-SG', {
+                      {imm.date ? formatAppDate(new Date(imm.date), {
                         day: 'numeric', month: 'short', year: 'numeric',
-                      }) : 'Unknown date'}
+                      }) : t('records.unknownDate')}
                     </Text>
                   </View>
                 </View>
@@ -514,23 +575,26 @@ export default function RecordsScreen() {
         {/* ── Results count ── */}
         {(searchQuery || activeFilter !== 'all') && (
           <Text style={s.resultCount}>
-            {filteredEncounters.length} encounter{filteredEncounters.length !== 1 ? 's' : ''} found
+            {t(filteredEncounters.length === 1 ? 'records.encounterSingular' : 'records.encounterPlural', { count: filteredEncounters.length })}
           </Text>
         )}
 
         {/* ── Empty state ── */}
-        {filteredEncounters.length === 0 && (
-          <View style={s.emptyState}>
-            <ClipboardList size={48} color={colors.gray[300]} />
-            <Text style={s.emptyTitle}>
-              {searchQuery ? 'No records match your search' : 'No medical records found'}
-            </Text>
-            <Text style={s.emptySubtitle}>
-              {searchQuery
-                ? 'Try different keywords or clear the search'
-                : 'Your medical records will appear here after your visits'}
-            </Text>
-          </View>
+        {encounters.length === 0 && !searchQuery && activeFilter === 'all' && (
+          <EmptyState
+            icon={<ClipboardList size={32} color={colors.gray[300]} />}
+            title={t('records.emptyTitle')}
+            description={t('records.emptyDescription')}
+          />
+        )}
+        {filteredEncounters.length === 0 && (searchQuery || activeFilter !== 'all') && (
+          <EmptyState
+            icon={<Search size={32} color={colors.gray[300]} />}
+            title={t('records.filteredEmptyTitle')}
+            description={t('records.filteredEmptyDescription')}
+            actionLabel={t('records.clearSearch')}
+            onAction={() => { setSearchQuery(''); setActiveFilter('all'); }}
+          />
         )}
 
         {/* ── Encounter Cards ── */}
@@ -543,13 +607,21 @@ export default function RecordsScreen() {
           return (
             <TouchableOpacity key={enc.id} style={s.bigCard}
               onPress={() => setSelectedEnc(enc)} activeOpacity={0.7}
-              accessibilityLabel={`${enc.reason}, ${enc.doctor}, tap for details`}
+              accessibilityLabel={t('records.a11yEncounterCard', { reason: enc.reason, doctor: enc.doctor })}
               accessibilityRole="button">
               {/* Date block */}
               <View style={s.cardDateBlock}>
-                <Text style={s.cardMonth}>{d.toLocaleDateString('en-SG', { month: 'short' }).toUpperCase()}</Text>
+                <Text style={s.cardMonth}>
+                  {(i18n.language.startsWith('zh')
+                    ? formatAppDate(d, { month: 'short' })
+                    : formatAppDate(d, { month: 'short' }).toUpperCase())}
+                </Text>
                 <Text style={s.cardDay}>{d.getDate()}</Text>
-                <Text style={s.cardWeekday}>{d.toLocaleDateString('en-SG', { weekday: 'short' }).toUpperCase()}</Text>
+                <Text style={s.cardWeekday}>
+                  {(i18n.language.startsWith('zh')
+                    ? formatAppDate(d, { weekday: 'short' })
+                    : formatAppDate(d, { weekday: 'short' }).toUpperCase())}
+                </Text>
                 <Text style={s.cardYear}>{d.getFullYear()}</Text>
               </View>
 
@@ -564,37 +636,37 @@ export default function RecordsScreen() {
                   {enc.labResults.length > 0 && (
                     <View style={s.countPill}>
                       <FlaskConical size={10} color={colors.amber[600]} />
-                      <Text style={s.countText}>{enc.labResults.length} tests</Text>
+                      <Text style={s.countText}>{t('records.countTests', { count: enc.labResults.length })}</Text>
                     </View>
                   )}
                   {enc.prescriptions.length > 0 && (
                     <View style={s.countPill}>
                       <Pill size={10} color={colors.red[500]} />
-                      <Text style={s.countText}>{enc.prescriptions.length} meds</Text>
+                      <Text style={s.countText}>{t('records.countMedications', { count: enc.prescriptions.length })}</Text>
                     </View>
                   )}
                   {enc.vitals.length > 0 && (
                     <View style={s.countPill}>
                       <Activity size={10} color={colors.teal[600]} />
-                      <Text style={s.countText}>{enc.vitals.length} vitals</Text>
+                      <Text style={s.countText}>{t('records.countVitals', { count: enc.vitals.length })}</Text>
                     </View>
                   )}
                   {enc.records.length > 0 && (
                     <View style={s.countPill}>
                       <FileText size={10} color={colors.primary[600]} />
-                      <Text style={s.countText}>{enc.records.length} docs</Text>
+                      <Text style={s.countText}>{t('records.countDocuments', { count: enc.records.length })}</Text>
                     </View>
                   )}
                   {enc.procedures.length > 0 && (
                     <View style={s.countPill}>
                       <Scissors size={10} color={colors.gray[600]} />
-                      <Text style={s.countText}>{enc.procedures.length} proc</Text>
+                      <Text style={s.countText}>{t('records.countProcedures', { count: enc.procedures.length })}</Text>
                     </View>
                   )}
                   {abnormal > 0 && (
                     <View style={[s.countPill, { backgroundColor: colors.red[50] }]}>
                       <AlertTriangle size={10} color={colors.red[500]} />
-                      <Text style={[s.countText, { color: colors.red[500] }]}>{abnormal} flagged</Text>
+                      <Text style={[s.countText, { color: colors.red[500] }]}>{t('records.countFlagged', { count: abnormal })}</Text>
                     </View>
                   )}
                 </View>
@@ -611,6 +683,7 @@ export default function RecordsScreen() {
           );
         })}
 
+        <HelpFooter />
         <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>

@@ -1,29 +1,28 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert, Modal, KeyboardAvoidingView, Platform, Keyboard, TouchableWithoutFeedback, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Clock, Check, X, ChevronDown, AlertTriangle, Search, CheckCircle, Pill, RefreshCw } from 'lucide-react-native';
 import { getDailySchedule, confirmDose, checkInteraction, getAdherenceMetrics, type MedicationScheduleItem, type AdherenceMetric, type DrugInteraction } from '../../lib/services';
-import { colors, typography, spacing, shadows } from '../../lib/theme';
+import { colors, typography, spacing, shadows, touchTargets } from '../../lib/theme';
 import { useAuth } from '../../lib/auth';
+import { ScreenContainer } from '../../components/ui';
 import Svg, { Circle } from 'react-native-svg';
 
-const timingLabels: Record<string, string> = {
-  morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', bedtime: 'Bedtime',
-};
-
 /* ── R-C03: Triple-redundancy for adherence status ── */
-function adherenceStatus(pdc: number) {
-  if (pdc >= 80) return { label: 'Good', icon: CheckCircle, color: colors.green[600], bg: colors.green[50] };
-  if (pdc >= 60) return { label: 'Fair', icon: AlertTriangle, color: colors.amber[600], bg: colors.amber[50] };
-  return { label: 'Needs attention', icon: AlertTriangle, color: colors.red[500], bg: colors.red[50] };
+function adherenceStatus(pdc: number, t: TFunction) {
+  if (pdc >= 80) return { label: t('medications.adherenceGood'), icon: CheckCircle, color: colors.green[600], bg: colors.green[50] };
+  if (pdc >= 60) return { label: t('medications.adherenceFair'), icon: AlertTriangle, color: colors.amber[600], bg: colors.amber[50] };
+  return { label: t('medications.adherenceNeedsAttention'), icon: AlertTriangle, color: colors.red[500], bg: colors.red[50] };
 }
 
 function ProgressRing({ percent, size = 56 }: { percent: number; size?: number }) {
+  const { t } = useTranslation();
   const stroke = 4; const r = (size - stroke) / 2; const circ = 2 * Math.PI * r;
-  const status = adherenceStatus(percent);
+  const status = adherenceStatus(percent, t);
   return (
     <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}
-      accessibilityLabel={`Medication consistency ${percent} percent, ${status.label}`}>
+      accessibilityLabel={t('medications.a11yRing', { percent, label: status.label })}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
         <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colors.gray[200]} strokeWidth={stroke} />
         <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={status.color} strokeWidth={stroke}
@@ -35,6 +34,7 @@ function ProgressRing({ percent, size = 56 }: { percent: number; size?: number }
 }
 
 export default function MedicationsScreen() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId;
   const [schedule, setSchedule] = useState<MedicationScheduleItem[]>([]);
@@ -46,7 +46,17 @@ export default function MedicationsScreen() {
   const [otcChecking, setOtcChecking] = useState(false);
   const [expandedSlot, setExpandedSlot] = useState<string | null>('morning');
 
-  useEffect(() => { if (pid) loadData(); }, [pid]);
+  const timingLabels = useMemo(() => ({
+    morning: t('medications.timingMorning'),
+    afternoon: t('medications.timingAfternoon'),
+    evening: t('medications.timingEvening'),
+    bedtime: t('medications.timingBedtime'),
+  }), [t]);
+
+  useEffect(() => {
+    if (pid) loadData();
+    else setLoading(false);
+  }, [pid]);
 
   const loadData = async () => {
     setLoading(true);
@@ -60,9 +70,9 @@ export default function MedicationsScreen() {
   const handleDose = async (med: MedicationScheduleItem, status: 'taken' | 'skipped') => {
     /* R-F08: confirm destructive actions */
     if (status === 'skipped') {
-      Alert.alert('Skip Medication?', `Are you sure you want to skip ${med.name}?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Yes, Skip', style: 'destructive', onPress: async () => {
+      Alert.alert(t('medications.skipTitle'), t('medications.skipMessage', { name: med.name }), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('medications.yesSkip'), style: 'destructive', onPress: async () => {
           await confirmDose({ medicationRequestId: med.medicationRequestId, timestamp: new Date().toISOString(), status }, pid);
           setSchedule((prev) => prev.map((s) => s.id === med.id ? { ...s, status, takenAt: new Date().toISOString() } : s));
         }},
@@ -82,19 +92,18 @@ export default function MedicationsScreen() {
   };
 
   const overallAdherence = adherence.length > 0 ? Math.round(adherence.reduce((a, b) => a + b.pdc, 0) / adherence.length) : 0;
-  const slots = ['morning', 'afternoon', 'evening', 'bedtime'];
+  const slots = ['morning', 'afternoon', 'evening', 'bedtime'] as const;
   const takenCount = schedule.filter((s) => s.status === 'taken').length;
-  const overallStatus = adherenceStatus(overallAdherence);
+  const overallStatus = adherenceStatus(overallAdherence, t);
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      {/* NUHS Header */}
+    <ScreenContainer>
       <View style={s.headerBar}>
-        <Text style={s.headerTitle} accessibilityRole="header">Medications</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('medications.title')}</Text>
         <TouchableOpacity style={s.otcBtn} onPress={() => setShowOTC(!showOTC)}
-          accessibilityLabel="Check supplement or OTC interactions" accessibilityRole="button">
+          accessibilityLabel={t('medications.a11yOtc')} accessibilityRole="button">
           <Search size={14} color={colors.primary[600]} />
-          <Text style={s.otcBtnText}>Check OTC</Text>
+          <Text style={s.otcBtnText}>{t('medications.checkOtc')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -102,36 +111,43 @@ export default function MedicationsScreen() {
 
         {/* Summary cards — R-C03: triple redundancy */}
         <View style={s.summaryRow}>
-          <View style={s.summaryCard} accessibilityLabel={`Medication consistency ${overallAdherence} percent, ${overallStatus.label}`}>
+          <View style={s.summaryCard} accessibilityLabel={t('medications.a11yRing', { percent: overallAdherence, label: overallStatus.label })}>
             <ProgressRing percent={overallAdherence} size={52} />
             {/* R-C03: text + color status label */}
             <Text style={[s.summaryStatusLabel, { color: overallStatus.color }]}>{overallStatus.label}</Text>
-            <Text style={s.summaryLabel}>Consistency</Text>
+            <Text style={s.summaryLabel}>{t('medications.consistency')}</Text>
           </View>
-          <View style={s.summaryCard} accessibilityLabel={`${takenCount} of ${schedule.length} medications taken today`}>
+          <View style={s.summaryCard} accessibilityLabel={t('medications.a11yTakenFraction', { taken: takenCount, total: schedule.length })}>
             <Text style={s.summaryBig}>{takenCount}<Text style={s.summarySlash}>/{schedule.length}</Text></Text>
-            <Text style={s.summaryLabel}>Taken Today</Text>
+            <Text style={s.summaryLabel}>{t('medications.takenToday')}</Text>
           </View>
-          <View style={s.summaryCard} accessibilityLabel={`${schedule.length} total medications`}>
+          <View style={s.summaryCard} accessibilityLabel={t('medications.a11yActiveMedCount', { count: schedule.length })}>
             <Text style={s.summaryBig}>{schedule.length}</Text>
-            <Text style={s.summaryLabel}>Active Meds</Text>
+            <Text style={s.summaryLabel}>{t('medications.activeMeds')}</Text>
           </View>
         </View>
 
         {/* Per-medication adherence — enterprise card layout */}
-        <Text style={s.sectionLabel}>Prescription Consistency</Text>
+        <Text style={s.sectionLabel}>{t('medications.prescriptionConsistency')}</Text>
         <View style={s.adhCard}>
           {adherence.length === 0 && (
-            <Text style={s.adhEmpty}>No adherence data yet. Start taking your medications to build your track record.</Text>
+            <Text style={s.adhEmpty}>{t('medications.adherenceEmpty')}</Text>
           )}
           {adherence.map((a, idx) => {
-            const aStatus = adherenceStatus(a.pdc);
+            const aStatus = adherenceStatus(a.pdc, t);
             const AIcon = aStatus.icon;
             const days = a.prescriptionDays || 30;
-            const periodLabel = days <= 7 ? `${days} days` : days <= 60 ? `${days} days` : `${Math.round(days / 30)} month${Math.round(days / 30) > 1 ? 's' : ''}`;
+            const monthsRounded = Math.round(days / 30);
+            const periodLabel = days <= 60
+              ? t('medications.periodDays', { count: days })
+              : monthsRounded === 1
+                ? t('medications.periodOneMonth')
+                : t('medications.periodMonths', { count: monthsRounded });
             return (
               <View key={a.medicationId} style={[s.adhRow, idx < adherence.length - 1 && s.adhRowBorder]}
-                accessibilityLabel={`${a.medicationName} consistency ${a.pdc} percent over ${days} days, ${aStatus.label}`}>
+                accessibilityLabel={t('medications.a11yAdherenceMedRow', {
+                  name: a.medicationName, pdc: a.pdc, days, label: aStatus.label,
+                })}>
                 <View style={s.adhTopRow}>
                   <Text style={s.adhName} numberOfLines={2}>{a.medicationName}</Text>
                   <View style={[s.adhStatusBadge, { backgroundColor: aStatus.color + '18' }]}>
@@ -145,29 +161,29 @@ export default function MedicationsScreen() {
                   </View>
                   <Text style={[s.adhPct, { color: aStatus.color }]}>{a.pdc}%</Text>
                 </View>
-                <Text style={s.adhPeriod}>Tracking over {periodLabel}</Text>
+                <Text style={s.adhPeriod}>{t('medications.trackingOver', { period: periodLabel })}</Text>
               </View>
             );
           })}
         </View>
 
         {/* Daily schedule by slot */}
-        <Text style={s.sectionLabel}>Today's Schedule</Text>
+        <Text style={s.sectionLabel}>{t('medications.todaysSchedule')}</Text>
         {loading ? (
           <View style={s.emptyState}>
             <ActivityIndicator size="large" color={colors.primary[400]} />
-            <Text style={s.emptyText}>Loading medications...</Text>
+            <Text style={s.emptyText}>{t('medications.loading')}</Text>
           </View>
         ) : schedule.length === 0 ? (
           <View style={s.emptyState}>
             <View style={s.emptyIconWrap}>
               <Pill size={32} color={colors.gray[300]} />
             </View>
-            <Text style={s.emptyTitle}>No Medications Found</Text>
-            <Text style={s.emptyText}>No active prescriptions were found in your health record. If you believe this is an error, please contact your care team.</Text>
-            <TouchableOpacity style={s.retryBtn} onPress={loadData} accessibilityLabel="Refresh medications" accessibilityRole="button">
+            <Text style={s.emptyTitle}>{t('medications.emptyNotFoundTitle')}</Text>
+            <Text style={s.emptyText}>{t('medications.emptyNotFoundDescription')}</Text>
+            <TouchableOpacity style={s.retryBtn} onPress={loadData} accessibilityLabel={t('medications.a11yRefreshMeds')} accessibilityRole="button">
               <RefreshCw size={14} color={colors.primary[600]} />
-              <Text style={s.retryBtnText}>Refresh</Text>
+              <Text style={s.retryBtnText}>{t('common.retry')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -180,11 +196,13 @@ export default function MedicationsScreen() {
             return (
               <View key={slot} style={s.slotCard}>
                 <TouchableOpacity style={s.slotHeader} onPress={() => setExpandedSlot(isExpanded ? null : slot)}
-                  accessibilityLabel={`${timingLabels[slot]} medications, ${slotTaken} of ${slotMeds.length} taken`}
+                  accessibilityLabel={t('medications.slotA11y', {
+                    slot: timingLabels[slot], taken: slotTaken, total: slotMeds.length,
+                  })}
                   accessibilityRole="button">
                   {allTaken ? <CheckCircle size={16} color={colors.green[500]} /> : <Clock size={16} color={colors.primary[600]} />}
                   <Text style={s.slotLabel}>{timingLabels[slot]}</Text>
-                  {allTaken && <Text style={s.slotDoneLabel}>All done ✓</Text>}
+                  {allTaken && <Text style={s.slotDoneLabel}>{t('medications.allDone')}</Text>}
                   <Text style={s.slotCount}>{slotTaken}/{slotMeds.length}</Text>
                   <ChevronDown size={16} color={colors.gray[400]} style={{ transform: [{ rotate: isExpanded ? '180deg' : '0deg' }] }} />
                 </TouchableOpacity>
@@ -203,24 +221,24 @@ export default function MedicationsScreen() {
                       <Text style={s.medTime}>⏰ {med.timing}</Text>
                     </View>
                     {med.status === 'taken' ? (
-                      <View style={s.takenBadge} accessibilityLabel={`${med.name} taken`}>
-                        <Check size={14} color={colors.green[600]} /><Text style={s.takenText}>Taken</Text>
+                      <View style={s.takenBadge} accessibilityLabel={t('medications.a11yMedTaken', { name: med.name })}>
+                        <Check size={14} color={colors.green[600]} /><Text style={s.takenText}>{t('medications.taken')}</Text>
                       </View>
                     ) : med.status === 'skipped' ? (
-                      <View style={[s.takenBadge, { backgroundColor: colors.red[50] }]} accessibilityLabel={`${med.name} skipped`}>
-                        <X size={14} color={colors.red[500]} /><Text style={[s.takenText, { color: colors.red[500] }]}>Skipped</Text>
+                      <View style={[s.takenBadge, { backgroundColor: colors.red[50] }]} accessibilityLabel={t('medications.a11yMedSkipped', { name: med.name })}>
+                        <X size={14} color={colors.red[500]} /><Text style={[s.takenText, { color: colors.red[500] }]}>{t('medications.skipped')}</Text>
                       </View>
                     ) : (
                       <View style={s.actionBtns}>
                         <TouchableOpacity style={s.takeBtn} onPress={() => handleDose(med, 'taken')}
-                          accessibilityLabel={`Mark ${med.name} as taken`} accessibilityRole="button">
+                          accessibilityLabel={t('medications.a11yMarkTaken', { name: med.name })} accessibilityRole="button">
                           <Check size={14} color={colors.white} />
-                          <Text style={s.takeBtnText}>Take</Text>
+                          <Text style={s.takeBtnText}>{t('medications.takeAction')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={s.skipBtn} onPress={() => handleDose(med, 'skipped')}
-                          accessibilityLabel={`Skip ${med.name}`} accessibilityRole="button">
+                          accessibilityLabel={t('medications.a11ySkip', { name: med.name })} accessibilityRole="button">
                           <X size={12} color={colors.gray[500]} />
-                          <Text style={s.skipBtnText}>Skip</Text>
+                          <Text style={s.skipBtnText}>{t('medications.skipAction')}</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -245,9 +263,9 @@ export default function MedicationsScreen() {
               <View style={s.modalCard}>
                 <View style={s.modalHandle} />
                 <View style={s.otcHeader}>
-                  <Text style={s.otcTitle}>Check Supplement / OTC</Text>
+                  <Text style={s.otcTitle}>{t('medications.otcModalTitle')}</Text>
                   <TouchableOpacity onPress={() => { setShowOTC(false); setOtcResult(null); setOtcText(''); }}
-                    style={s.otcCloseBtn} accessibilityLabel="Close supplement checker" accessibilityRole="button">
+                    style={s.otcCloseBtn} accessibilityLabel={t('medications.a11yCloseOtc')} accessibilityRole="button">
                     <X size={20} color={colors.gray[500]} />
                   </TouchableOpacity>
                 </View>
@@ -255,17 +273,17 @@ export default function MedicationsScreen() {
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                   bounces={false}>
-                  <Text style={s.otcDesc}>Enter an over-the-counter medication or supplement to check for interactions with your current prescriptions.</Text>
-                  <Text style={s.inputLabel}>Supplement or OTC name</Text>
-                  <TextInput style={s.input} placeholder="e.g. St. John's Wort, Potassium"
+                  <Text style={s.otcDesc}>{t('medications.otcModalDesc')}</Text>
+                  <Text style={s.inputLabel}>{t('medications.otcInputLabel')}</Text>
+                  <TextInput style={s.input} placeholder={t('medications.otcPlaceholderExamples')}
                     placeholderTextColor={colors.gray[400]} value={otcText} onChangeText={setOtcText}
                     returnKeyType="search" onSubmitEditing={handleOTCCheck}
-                    accessibilityLabel="Enter supplement or OTC name" />
+                    accessibilityLabel={t('medications.a11yOtcInput')} />
                   <TouchableOpacity style={[s.checkBtn, (!otcText.trim() || otcChecking) && { opacity: 0.5 }]}
                     onPress={handleOTCCheck} disabled={otcChecking || !otcText.trim()}
-                    accessibilityLabel="Check for drug interactions" accessibilityRole="button">
+                    accessibilityLabel={t('medications.a11yOtcCheck')} accessibilityRole="button">
                     <Search size={16} color={colors.white} />
-                    <Text style={s.checkBtnText}>{otcChecking ? 'Checking...' : 'Check Interactions'}</Text>
+                    <Text style={s.checkBtnText}>{otcChecking ? t('medications.otcChecking') : t('medications.otcCheckInteractions')}</Text>
                   </TouchableOpacity>
 
                   {otcResult && (
@@ -273,11 +291,11 @@ export default function MedicationsScreen() {
                       <View style={s.resultHeader}>
                         <AlertTriangle size={16} color={otcResult.severity === 'high' ? colors.red[500] : colors.amber[600]} />
                         <Text style={[s.resultSeverity, { color: otcResult.severity === 'high' ? colors.red[600] : colors.amber[700] }]}>
-                          {otcResult.severity === 'high' ? 'High Risk' : otcResult.severity === 'medium' ? 'Moderate Risk' : 'Low Risk'}
+                          {otcResult.severity === 'high' ? t('medications.riskHigh') : otcResult.severity === 'medium' ? t('medications.riskModerate') : t('medications.riskLow')}
                         </Text>
                       </View>
                       <Text style={s.resultMsg}>{otcResult.message}</Text>
-                      <Text style={s.resultConflicts}>Conflicts with: {otcResult.conflictingItems.join(', ')}</Text>
+                      <Text style={s.resultConflicts}>{t('medications.conflictsWith', { list: otcResult.conflictingItems.join(', ') })}</Text>
                     </View>
                   )}
                 </ScrollView>
@@ -286,12 +304,11 @@ export default function MedicationsScreen() {
           </TouchableWithoutFeedback>
         </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f7fa' },
   headerBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.lg, paddingVertical: 12,

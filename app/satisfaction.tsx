@@ -1,34 +1,35 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { ArrowLeft, Star, Send, TrendingUp, Frown, Meh, Smile } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { submitNPS, getSatisfactionTrend, type SatisfactionTrend } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 
-const NPS_LABELS: Record<number, string> = {
-  0: 'Not at all likely', 1: 'Very unlikely', 2: 'Unlikely', 3: 'Somewhat unlikely',
-  4: 'Neutral', 5: 'Neutral', 6: 'Somewhat likely', 7: 'Likely',
-  8: 'Very likely', 9: 'Extremely likely', 10: 'Extremely likely',
-};
-
-function getNPSCategory(score: number): { label: string; color: string } {
-  if (score <= 6) return { label: 'Detractor', color: colors.red[500] };
-  if (score <= 8) return { label: 'Passive', color: colors.amber[600] };
-  return { label: 'Promoter', color: colors.green[600] };
-}
-
 export default function SatisfactionScreen() {
+  const { t } = useTranslation();
   const [npsScore, setNpsScore] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [trend, setTrend] = useState<SatisfactionTrend | null>(null);
 
+  const npsLabel = useCallback((i: number) => t(`satisfaction.npsLabels.${i}` as const), [t]);
+
+  const getNPSCategory = useCallback((score: number): { label: string; color: string } => {
+    if (score <= 6) return { label: t('satisfaction.categoryDetractor'), color: colors.red[500] };
+    if (score <= 8) return { label: t('satisfaction.categoryPassive'), color: colors.amber[600] };
+    return { label: t('satisfaction.categoryPromoter'), color: colors.green[600] };
+  }, [t]);
+
   useEffect(() => { getSatisfactionTrend().then(setTrend); }, []);
 
   const handleSubmit = async () => {
-    if (npsScore === null) { Alert.alert('Required', 'Please select a score.'); return; }
+    if (npsScore === null) {
+      Alert.alert(t('satisfaction.alertRequiredTitle'), t('satisfaction.alertRequiredBody'));
+      return;
+    }
     setSubmitting(true);
     await submitNPS({ npsScore, feedback: feedback || undefined, submittedAt: new Date().toISOString() });
     setSubmitting(false);
@@ -39,10 +40,10 @@ export default function SatisfactionScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">My Feedback</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('satisfaction.screenHeader')}</Text>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
@@ -50,18 +51,18 @@ export default function SatisfactionScreen() {
         {submitted ? (
           <View style={s.successCard}>
             <Star size={40} color={colors.amber[500]} fill={colors.amber[500]} />
-            <Text style={s.successTitle}>Thank you!</Text>
-            <Text style={s.successText}>Your feedback helps us improve Med-SEAL for everyone.</Text>
+            <Text style={s.successTitle}>{t('satisfaction.successTitle')}</Text>
+            <Text style={s.successText}>{t('satisfaction.successBody')}</Text>
             <TouchableOpacity style={s.doneBtn} onPress={() => router.back()}
-              accessibilityLabel="Done, go back" accessibilityRole="button">
-              <Text style={s.doneBtnText}>Done</Text>
+              accessibilityLabel={t('satisfaction.doneA11y')} accessibilityRole="button">
+              <Text style={s.doneBtnText}>{t('satisfaction.done')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             {/* NPS Question */}
             <View style={s.card}>
-              <Text style={s.question}>How likely are you to recommend Med-SEAL to a friend or family member?</Text>
+              <Text style={s.question}>{t('satisfaction.question')}</Text>
 
               {/* Score selector */}
               <View style={s.scoreRow}>
@@ -71,7 +72,7 @@ export default function SatisfactionScreen() {
                   return (
                     <TouchableOpacity key={i} style={[s.scoreBtn, isSelected && { backgroundColor: cat.color, borderColor: cat.color }]}
                       onPress={() => setNpsScore(i)}
-                      accessibilityLabel={`Score ${i}, ${NPS_LABELS[i]}`}
+                      accessibilityLabel={t('satisfaction.scoreA11y', { score: i, label: npsLabel(i) })}
                       accessibilityRole="radio">
                       <Text style={[s.scoreText, isSelected && { color: colors.white }]}>{i}</Text>
                     </TouchableOpacity>
@@ -79,15 +80,15 @@ export default function SatisfactionScreen() {
                 })}
               </View>
               <View style={s.scaleLabels}>
-                <Text style={s.scaleLabel}>Not likely</Text>
-                <Text style={s.scaleLabel}>Extremely likely</Text>
+                <Text style={s.scaleLabel}>{t('satisfaction.scaleNotLikely')}</Text>
+                <Text style={s.scaleLabel}>{t('satisfaction.scaleExtremelyLikely')}</Text>
               </View>
 
               {npsScore !== null && (
                 <View style={[s.categoryBadge, { backgroundColor: getNPSCategory(npsScore).color + '15' }]}>
                   {npsScore <= 6 ? <Frown size={16} color={getNPSCategory(npsScore).color} /> : npsScore <= 8 ? <Meh size={16} color={getNPSCategory(npsScore).color} /> : <Smile size={16} color={getNPSCategory(npsScore).color} />}
                   <Text style={[s.categoryText, { color: getNPSCategory(npsScore).color }]}>
-                    {NPS_LABELS[npsScore]} ({getNPSCategory(npsScore).label})
+                    {npsLabel(npsScore)} ({getNPSCategory(npsScore).label})
                   </Text>
                 </View>
               )}
@@ -95,17 +96,17 @@ export default function SatisfactionScreen() {
 
             {/* Feedback */}
             <View style={s.card}>
-              <Text style={s.feedbackLabel}>Tell us more (optional)</Text>
-              <TextInput style={s.feedbackInput} placeholder="What could we do better? What do you love?"
+              <Text style={s.feedbackLabel}>{t('satisfaction.feedbackLabel')}</Text>
+              <TextInput style={s.feedbackInput} placeholder={t('satisfaction.feedbackPlaceholder')}
                 placeholderTextColor={colors.gray[400]} value={feedback} onChangeText={setFeedback} multiline
-                accessibilityLabel="Additional feedback" />
+                accessibilityLabel={t('satisfaction.feedbackA11y')} />
             </View>
 
             <TouchableOpacity style={[s.submitBtn, npsScore === null && { opacity: 0.5 }]}
               onPress={handleSubmit} disabled={submitting || npsScore === null}
-              accessibilityLabel="Submit feedback" accessibilityRole="button">
+              accessibilityLabel={t('satisfaction.submitA11y')} accessibilityRole="button">
               <Send size={16} color={colors.white} />
-              <Text style={s.submitText}>{submitting ? 'Submitting...' : 'Submit Feedback'}</Text>
+              <Text style={s.submitText}>{submitting ? t('satisfaction.submitting') : t('satisfaction.submit')}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -115,7 +116,7 @@ export default function SatisfactionScreen() {
           <View style={s.trendCard}>
             <View style={s.trendHeader}>
               <TrendingUp size={16} color={colors.primary[600]} />
-              <Text style={s.trendTitle}>Your Satisfaction Trend</Text>
+              <Text style={s.trendTitle}>{t('satisfaction.trendTitle')}</Text>
             </View>
             <View style={s.trendScores}>
               {trend.scores.map((sc, i) => (
@@ -126,7 +127,10 @@ export default function SatisfactionScreen() {
                 </View>
               ))}
             </View>
-            <Text style={s.avgLabel}>Average NPS: <Text style={{ fontFamily: typography.fontFamilyBold, color: colors.primary[600] }}>{trend.avgNPS}</Text></Text>
+            <Text style={s.avgLabel}>
+              <Text>{t('satisfaction.avgNpsPrefix')}</Text>
+              <Text style={{ fontFamily: typography.fontFamilyBold, color: colors.primary[600] }}>{trend.avgNPS}</Text>
+            </Text>
           </View>
         )}
 

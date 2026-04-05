@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert, Platform, ActivityIndicator, RefreshControl, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -8,9 +8,12 @@ import {
   FileText, User, CalendarDays, Link2, XCircle, RotateCcw,
 } from 'lucide-react-native';
 import { getAppointments, bookAppointment, cancelAppointment, updateAppointmentStatus, getAvailableSlots, getSpecialties, getPractitioners, type Appointment, type BookAppointmentRequest, type PractitionerInfo } from '../lib/services';
-import { colors, typography, spacing, shadows } from '../lib/theme';
+import { colors, typography, spacing, shadows, touchTargets } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 import { useFocusEffect } from 'expo-router';
+import { ScreenContainer, HelpFooter } from '../components/ui';
+import { useTranslation } from 'react-i18next';
+import { getAppLocaleTag } from '../lib/i18n/format';
 
 /* ────────────────────────────────────────────────────────
    NUHS-style Appointment Screen
@@ -61,13 +64,9 @@ function formatSlotTime(isoTime: string): string {
   return `${displayH}:${displayM} ${period}`;
 }
 
-function slotPeriod(isoTime: string): 'Morning' | 'Afternoon' {
-  return new Date(isoTime).getHours() < 12 ? 'Morning' : 'Afternoon';
-}
-
-const BOOKING_STEPS = ['Specialty', 'Doctor', 'Date & Time', 'Details', 'Confirm'];
-
 export default function AppointmentsScreen() {
+  const { t } = useTranslation();
+  const slotPeriodKey = useCallback((isoTime: string) => (new Date(isoTime).getHours() < 12 ? 'morning' : 'afternoon'), []);
   const { user } = useAuth();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [tab, setTab] = useState<TabFilter>('upcoming');
@@ -78,11 +77,18 @@ export default function AppointmentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const specialties = getSpecialties();
   const availableDates = getAvailableDates();
-  const TABS: { key: TabFilter; label: string }[] = [
-    { key: 'upcoming', label: 'Upcoming' },
-    { key: 'missed',   label: 'Missed' },
-    { key: 'past',     label: 'Past' },
-  ];
+  const TABS: { key: TabFilter; label: string }[] = useMemo(() => [
+    { key: 'upcoming', label: t('appointments.tabUpcoming') },
+    { key: 'missed', label: t('appointments.tabMissed') },
+    { key: 'past', label: t('appointments.tabPast') },
+  ], [t]);
+  const BOOKING_STEPS = useMemo(() => [
+    t('appointments.stepSpecialty'),
+    t('appointments.stepDoctor'),
+    t('appointments.stepDateTime'),
+    t('appointments.stepDetails'),
+    t('appointments.stepConfirm'),
+  ], [t]);
   const TAB_INDEX: Record<TabFilter, number> = { upcoming: 0, missed: 1, past: 2 };
   const screenWidth = Dimensions.get('window').width;
   const pagerRef = useRef<ScrollView>(null);
@@ -151,10 +157,10 @@ export default function AppointmentsScreen() {
     setSubmitting(false);
     if (result.ok) {
       Alert.alert(
-        rescheduleId ? 'Appointment Rescheduled' : 'Appointment Booked',
+        rescheduleId ? t('appointments.alertRescheduledTitle') : t('appointments.alertBookedTitle'),
         rescheduleId
-          ? 'Your appointment has been rescheduled successfully.'
-          : 'Your appointment has been scheduled. You will receive a confirmation.',
+          ? t('appointments.alertRescheduledBody')
+          : t('appointments.alertBookedBody'),
       );
       setShowBooking(false);
       setBookingStep(0);
@@ -181,9 +187,9 @@ export default function AppointmentsScreen() {
   };
 
   const handleCancel = (apt: Appointment) => {
-    Alert.alert('Cancel Appointment', `Cancel your ${apt.specialty} appointment with ${apt.doctorName}?`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Cancel Appointment', style: 'destructive', onPress: async () => {
+    Alert.alert(t('appointments.alertCancelTitle'), t('appointments.alertCancelMessage', { specialty: apt.specialty, doctor: apt.doctorName }), [
+      { text: t('appointments.keepAppointment'), style: 'cancel' },
+      { text: t('appointments.confirmCancelAppointment'), style: 'destructive', onPress: async () => {
         const ok = await cancelAppointment(apt.id);
         if (ok) {
           loadAppointments();
@@ -210,19 +216,23 @@ export default function AppointmentsScreen() {
   const getDaysUntil = (dateStr: string) => {
     const d = new Date(dateStr);
     const diff = Math.ceil((d.getTime() - Date.now()) / 86400000);
-    const full = d.toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    if (diff <= 0) return `Today, ${full}`;
-    if (diff === 1) return `Tomorrow, ${full}`;
+    const loc = getAppLocaleTag();
+    const full = d.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (diff <= 0) return t('appointments.countdownToday', { date: full });
+    if (diff === 1) return t('appointments.countdownTomorrow', { date: full });
     return full;
   };
 
   // ─── Parse date for the NUHS date block ───
   const parseDateBlock = (dateStr: string) => {
     const d = new Date(dateStr);
+    const loc = getAppLocaleTag();
+    const monthRaw = d.toLocaleDateString(loc, { month: 'short' });
+    const weekdayRaw = d.toLocaleDateString(loc, { weekday: 'short' });
     return {
-      month: d.toLocaleDateString('en-SG', { month: 'short' }).toUpperCase(),
+      month: loc.startsWith('zh') ? monthRaw : monthRaw.toUpperCase(),
       day: String(d.getDate()),
-      weekday: d.toLocaleDateString('en-SG', { weekday: 'short' }).toUpperCase(),
+      weekday: loc.startsWith('zh') ? weekdayRaw : weekdayRaw.toUpperCase(),
       year: String(d.getFullYear()),
     };
   };
@@ -248,12 +258,12 @@ export default function AppointmentsScreen() {
               if (bookingStep > minStep) setBookingStep(bookingStep - 1);
               else { setShowBooking(false); setRescheduleId(null); }
             }}
-            accessibilityLabel={bookingStep > 0 ? 'Previous step' : 'Cancel booking'} accessibilityRole="button">
+            accessibilityLabel={bookingStep > 0 ? t('appointments.a11yBookingBack') : t('appointments.a11yBookingCancel')} accessibilityRole="button">
             <ArrowLeft size={20} color={colors.gray[700]} />
           </TouchableOpacity>
-          <Text style={s.bookingTitle}>{rescheduleId ? 'Reschedule Appointment' : 'Make New Appointment'}</Text>
+          <Text style={s.bookingTitle}>{rescheduleId ? t('appointments.bookingRescheduleTitle') : t('appointments.bookingNewTitle')}</Text>
           <TouchableOpacity style={s.closeBtn} onPress={() => setShowBooking(false)}
-            accessibilityLabel="Close" accessibilityRole="button">
+            accessibilityLabel={t('appointments.a11yClose')} accessibilityRole="button">
             <X size={20} color={colors.gray[500]} />
           </TouchableOpacity>
         </View>
@@ -274,17 +284,17 @@ export default function AppointmentsScreen() {
           {/* ─── Step 0: Specialty ─── */}
           {bookingStep === 0 && (
             <View style={s.stepContent}>
-              <Text style={s.stepHeading}>Select Specialty</Text>
-              <Text style={s.stepSubheading}>Choose the type of care you need</Text>
+              <Text style={s.stepHeading}>{t('appointments.selectSpecialtyTitle')}</Text>
+              <Text style={s.stepSubheading}>{t('appointments.selectSpecialtySub')}</Text>
               {specialties.map((sp) => {
-                const data = SPECIALTY_DATA[sp] || { icon: Stethoscope, color: colors.primary[600], bg: colors.primary[50], desc: 'Specialist care' };
+                const data = SPECIALTY_DATA[sp] || { icon: Stethoscope, color: colors.primary[600], bg: colors.primary[50], desc: t('appointments.specialistCareFallback') };
                 const Icon = data.icon;
                 const isSelected = formData.specialty === sp;
                 return (
                   <TouchableOpacity key={sp}
                     style={[s.specCard, isSelected && { borderColor: colors.primary[500], backgroundColor: colors.primary[50] }]}
                     onPress={() => setFormData({ ...formData, specialty: sp })}
-                    accessibilityLabel={`${sp}, ${data.desc}${isSelected ? ', selected' : ''}`}
+                    accessibilityLabel={`${sp}, ${data.desc}${isSelected ? t('appointments.selectedSuffix') : ''}`}
                     accessibilityRole="radio">
                     <View style={[s.specIcon, { backgroundColor: isSelected ? data.color : data.bg }]}>
                       <Icon size={20} color={isSelected ? colors.white : data.color} />
@@ -303,17 +313,17 @@ export default function AppointmentsScreen() {
           {/* ─── Step 1: Select Doctor ─── */}
           {bookingStep === 1 && (
             <View style={s.stepContent}>
-              <Text style={s.stepHeading}>Select Doctor</Text>
-              <Text style={s.stepSubheading}>{formData.specialty} specialists</Text>
+              <Text style={s.stepHeading}>{t('appointments.selectDoctorTitle')}</Text>
+              <Text style={s.stepSubheading}>{`${formData.specialty} ${t('appointments.specialistsSuffix')}`}</Text>
               {loadingDoctors ? (
                 <View style={{ alignItems: 'center', padding: 32 }}>
                   <ActivityIndicator size="large" color={colors.primary[600]} />
-                  <Text style={[s.stepSubheading, { marginTop: 12 }]}>Loading doctors...</Text>
+                  <Text style={[s.stepSubheading, { marginTop: 12 }]}>{t('appointments.loadingDoctors')}</Text>
                 </View>
               ) : doctors.length === 0 ? (
                 <View style={{ alignItems: 'center', padding: 32 }}>
                   <User size={32} color={colors.gray[300]} />
-                  <Text style={[s.stepSubheading, { marginTop: 12 }]}>No doctors available. Any available doctor will be assigned.</Text>
+                  <Text style={[s.stepSubheading, { marginTop: 12 }]}>{t('appointments.noDoctorsAvailable')}</Text>
                 </View>
               ) : (
                 doctors.map((dr) => {
@@ -325,7 +335,7 @@ export default function AppointmentsScreen() {
                         setSelectedDoctor(dr);
                         setFormData({ ...formData, doctorId: dr.id, doctorName: dr.name });
                       }}
-                      accessibilityLabel={`${dr.name}${isSelected ? ', selected' : ''}`}
+                      accessibilityLabel={`${dr.name}${isSelected ? t('appointments.selectedSuffix') : ''}`}
                       accessibilityRole="radio">
                       <View style={[s.specIcon, { backgroundColor: isSelected ? colors.primary[600] : colors.primary[50] }]}>
                         <User size={20} color={isSelected ? colors.white : colors.primary[600]} />
@@ -345,10 +355,10 @@ export default function AppointmentsScreen() {
           {/* ─── Step 2: Date & Time ─── */}
           {bookingStep === 2 && (
             <View style={s.stepContent}>
-              <Text style={s.stepHeading}>Select Date & Time</Text>
-              <Text style={s.stepSubheading}>Select your preferred date and time</Text>
+              <Text style={s.stepHeading}>{t('appointments.selectDateTimeTitle')}</Text>
+              <Text style={s.stepSubheading}>{t('appointments.selectDateTimeSub')}</Text>
 
-              <Text style={s.fieldLabel}>Choose a Date</Text>
+              <Text style={s.fieldLabel}>{t('appointments.chooseDate')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
                 {availableDates.map((d) => {
                   const isSel = formData.preferredDate === d.value;
@@ -356,7 +366,7 @@ export default function AppointmentsScreen() {
                     <TouchableOpacity key={d.value}
                       style={[s.dateBlock, isSel && s.dateBlockActive]}
                       onPress={() => setFormData({ ...formData, preferredDate: d.value })}
-                      accessibilityLabel={`${d.label}${isSel ? ', selected' : ''}`} accessibilityRole="radio">
+                      accessibilityLabel={`${d.label}${isSel ? t('appointments.selectedSuffix') : ''}`} accessibilityRole="radio">
                       <Text style={[s.dateBlockDay, isSel && { color: colors.white }]}>{d.dayName}</Text>
                       <Text style={[s.dateBlockNum, isSel && { color: colors.white }]}>{d.dayNum}</Text>
                       <Text style={[s.dateBlockMonth, isSel && { color: colors.primary[100] }]}>{d.month}</Text>
@@ -367,26 +377,27 @@ export default function AppointmentsScreen() {
 
               {formData.preferredDate ? (
                 <>
-                  <Text style={s.fieldLabel}>Choose a Time</Text>
+                  <Text style={s.fieldLabel}>{t('appointments.chooseTime')}</Text>
                   {loadingSlots ? (
                     <View style={{ alignItems: 'center', padding: 24 }}>
                       <ActivityIndicator size="small" color={colors.primary[600]} />
-                      <Text style={[s.stepSubheading, { marginTop: 8 }]}>Loading available times from FHIR...</Text>
+                      <Text style={[s.stepSubheading, { marginTop: 8 }]}>{t('appointments.loadingSlots')}</Text>
                     </View>
                   ) : fhirSlots.length === 0 ? (
                     <View style={{ alignItems: 'center', padding: 24 }}>
                       <Clock size={24} color={colors.gray[300]} />
                       <Text style={[s.stepSubheading, { marginTop: 8 }]}>
-                        {formData.doctorId ? 'No available slots for this date. Try another date.' : 'Select a doctor first to see available times.'}
+                        {formData.doctorId ? t('appointments.noSlotsForDate') : t('appointments.selectDoctorFirst')}
                       </Text>
                     </View>
                   ) : (
-                    ['Morning', 'Afternoon'].map((period) => {
-                      const periodSlots = fhirSlots.filter(s => slotPeriod(s.start) === period);
+                    (['morning', 'afternoon'] as const).map((periodKey) => {
+                      const periodSlots = fhirSlots.filter(s => slotPeriodKey(s.start) === periodKey);
                       if (periodSlots.length === 0) return null;
+                      const periodLabel = periodKey === 'morning' ? t('appointments.morning') : t('appointments.afternoon');
                       return (
-                        <View key={period}>
-                          <Text style={s.periodLabel}>{period}</Text>
+                        <View key={periodKey}>
+                          <Text style={s.periodLabel}>{periodLabel}</Text>
                           <View style={s.timeGrid}>
                             {periodSlots.map((slot) => {
                               const timeVal = slot.start.substring(11, 16);
@@ -395,7 +406,7 @@ export default function AppointmentsScreen() {
                                 <TouchableOpacity key={slot.id}
                                   style={[s.timeChip, isSel && s.timeChipActive]}
                                   onPress={() => setFormData({ ...formData, preferredTime: timeVal, slotId: slot.id })}
-                                  accessibilityLabel={`${formatSlotTime(slot.start)}${isSel ? ', selected' : ''}`}
+                                  accessibilityLabel={`${formatSlotTime(slot.start)}${isSel ? t('appointments.selectedSuffix') : ''}`}
                                   accessibilityRole="radio">
                                   <Text style={[s.timeChipText, isSel && { color: colors.white }]}>
                                     {formatSlotTime(slot.start)}
@@ -412,7 +423,7 @@ export default function AppointmentsScreen() {
               ) : (
                 <View style={s.selectDatePrompt}>
                   <Calendar size={24} color={colors.gray[300]} />
-                  <Text style={s.selectDateText}>Select a date above to see available times</Text>
+                  <Text style={s.selectDateText}>{t('appointments.selectDateForTimes')}</Text>
                 </View>
               )}
             </View>
@@ -421,21 +432,21 @@ export default function AppointmentsScreen() {
           {/* ─── Step 3: Details ─── */}
           {bookingStep === 3 && (
             <View style={s.stepContent}>
-              <Text style={s.stepHeading}>Additional Details</Text>
-              <Text style={s.stepSubheading}>Help the doctor prepare for your visit (optional)</Text>
+              <Text style={s.stepHeading}>{t('appointments.detailsTitle')}</Text>
+              <Text style={s.stepSubheading}>{t('appointments.detailsSub')}</Text>
 
-              <Text style={s.fieldLabel}>Reason for Visit</Text>
+              <Text style={s.fieldLabel}>{t('appointments.reasonLabel')}</Text>
               <TextInput
                 style={s.reasonInput}
-                placeholder="e.g. Follow-up on blood sugar levels, discuss new symptoms..."
+                placeholder={t('appointments.reasonPlaceholder')}
                 placeholderTextColor={colors.gray[400]}
                 value={formData.reason}
                 onChangeText={(v) => setFormData({ ...formData, reason: v })}
                 multiline
-                accessibilityLabel="Reason for visit"
+                accessibilityLabel={t('appointments.a11yReason')}
               />
 
-              <Text style={s.suggestHeading}>Quick Add</Text>
+              <Text style={s.suggestHeading}>{t('appointments.quickAdd')}</Text>
               <View style={s.suggestWrap}>
                 {['Follow-up check', 'Medication review', 'New symptoms', 'Lab results', 'Referral'].map((r) => (
                   <TouchableOpacity key={r} style={s.suggestPill}
@@ -458,8 +469,8 @@ export default function AppointmentsScreen() {
             const SpecIcon = spData.icon;
             return (
               <View style={s.stepContent}>
-                <Text style={s.stepHeading}>Confirm Booking</Text>
-                <Text style={s.stepSubheading}>Review and confirm your appointment</Text>
+                <Text style={s.stepHeading}>{t('appointments.confirmTitle')}</Text>
+                <Text style={s.stepSubheading}>{t('appointments.confirmSub')}</Text>
 
                 <View style={s.confirmCard}>
                   {/* Specialty row */}
@@ -468,7 +479,7 @@ export default function AppointmentsScreen() {
                       <SpecIcon size={18} color={spData.color} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.confirmLabel}>SPECIALTY</Text>
+                      <Text style={s.confirmLabel}>{t('appointments.confirmSpecialty').toUpperCase()}</Text>
                       <Text style={s.confirmValue}>{formData.specialty}</Text>
                     </View>
                   </View>
@@ -481,7 +492,7 @@ export default function AppointmentsScreen() {
                           <User size={18} color={colors.green[600]} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={s.confirmLabel}>DOCTOR</Text>
+                          <Text style={s.confirmLabel}>{t('appointments.confirmDoctor').toUpperCase()}</Text>
                           <Text style={s.confirmValue}>{selectedDoctor.name}</Text>
                         </View>
                       </View>
@@ -494,7 +505,7 @@ export default function AppointmentsScreen() {
                       <CalendarDays size={18} color={colors.primary[600]} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.confirmLabel}>DATE & TIME</Text>
+                      <Text style={s.confirmLabel}>{t('appointments.confirmDateTime').toUpperCase()}</Text>
                       <Text style={s.confirmValue}>{selDate?.label || formData.preferredDate}</Text>
                       <Text style={s.confirmSub}>{selTimeLabel || formData.preferredTime}</Text>
                     </View>
@@ -506,9 +517,9 @@ export default function AppointmentsScreen() {
                       <MapPin size={18} color={colors.teal[600]} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.confirmLabel}>LOCATION</Text>
+                      <Text style={s.confirmLabel}>{t('appointments.confirmLocation').toUpperCase()}</Text>
                       <Text style={s.confirmValue}>
-                        {slotLocation || selectedDoctor?.location || 'To be confirmed'}
+                        {slotLocation || selectedDoctor?.location || t('appointments.locationTbd')}
                       </Text>
                     </View>
                   </View>
@@ -520,7 +531,7 @@ export default function AppointmentsScreen() {
                           <FileText size={18} color={colors.amber[600]} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={s.confirmLabel}>REASON</Text>
+                          <Text style={s.confirmLabel}>{t('appointments.confirmReason').toUpperCase()}</Text>
                           <Text style={s.confirmValue}>{formData.reason}</Text>
                         </View>
                       </View>
@@ -530,7 +541,7 @@ export default function AppointmentsScreen() {
 
                 <View style={s.infoBar}>
                   <AlertCircle size={14} color={colors.primary[600]} />
-                  <Text style={s.infoBarText}>You will receive a confirmation SMS and a reminder 24 hours before your visit.</Text>
+                  <Text style={s.infoBarText}>{t('appointments.confirmationSmsNote')}</Text>
                 </View>
               </View>
             );
@@ -546,17 +557,17 @@ export default function AppointmentsScreen() {
               style={[s.primaryBtn, !canProceed() && { opacity: 0.4 }]}
               onPress={() => canProceed() && setBookingStep(bookingStep + 1)}
               disabled={!canProceed()}
-              accessibilityLabel="Continue to next step" accessibilityRole="button">
-              <Text style={s.primaryBtnText}>Continue</Text>
+              accessibilityLabel={t('appointments.a11yContinue')} accessibilityRole="button">
+              <Text style={s.primaryBtnText}>{t('appointments.continue')}</Text>
               <ChevronRight size={18} color={colors.white} />
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
               style={[s.primaryBtn, s.bookBtn, submitting && { opacity: 0.5 }]}
               onPress={handleBook} disabled={submitting}
-              accessibilityLabel="Confirm and book appointment" accessibilityRole="button">
+              accessibilityLabel={t('appointments.a11yConfirmBook')} accessibilityRole="button">
               <CheckCircle size={18} color={colors.white} />
-              <Text style={s.primaryBtnText}>{submitting ? 'Processing...' : (rescheduleId ? 'Reschedule Appointment' : 'Book Appointment')}</Text>
+              <Text style={s.primaryBtnText}>{submitting ? t('appointments.processing') : (rescheduleId ? t('appointments.rescheduleAppointmentBtn') : t('appointments.bookAppointmentBtn'))}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -572,40 +583,40 @@ export default function AppointmentsScreen() {
       {/* ─── Top Header ─── */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('appointments.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
-        <Text style={s.headerTitle} accessibilityRole="header">Appointments</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('appointments.title')}</Text>
         <TouchableOpacity style={s.makeApptBtn} onPress={() => setShowBooking(true)}
-          accessibilityLabel="Make new appointment" accessibilityRole="button">
+          accessibilityLabel={t('appointments.a11yMakeNew')} accessibilityRole="button">
           <Calendar size={16} color={colors.white} />
-          <Text style={s.makeApptText}>Make new{'\n'}appointment</Text>
+          <Text style={s.makeApptText}>{t('appointments.makeNewLine1')}{'\n'}{t('appointments.makeNewLine2')}</Text>
         </TouchableOpacity>
       </View>
 
       {/* ─── Patient name ─── */}
       <View style={s.patientRow}>
         <User size={18} color={colors.primary[600]} />
-        <Text style={s.patientName}>Your Appointments</Text>
+        <Text style={s.patientName}>{t('appointments.yourAppointments')}</Text>
       </View>
 
       {/* ─── Tab Bar ─── */}
       <View style={s.tabBar}>
-        {TABS.map((t, i) => {
+        {TABS.map((tabItem, i) => {
           const count = i === 0 ? upcoming.length : i === 1 ? missed.length : past.length;
           return (
-            <TouchableOpacity key={t.key}
-              style={[s.tab, tab === t.key && s.tabActive]}
+            <TouchableOpacity key={tabItem.key}
+              style={[s.tab, tab === tabItem.key && s.tabActive]}
               onPress={() => {
-                setTab(t.key);
+                setTab(tabItem.key);
                 pagerRef.current?.scrollTo({ x: i * screenWidth, animated: true });
               }}
-              accessibilityLabel={`${t.label} appointments, ${count}`}
+              accessibilityLabel={t('appointments.a11yTabCount', { label: tabItem.label, count })}
               accessibilityRole="tab">
-              <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
+              <Text style={[s.tabText, tab === tabItem.key && s.tabTextActive]}>{tabItem.label}</Text>
               {count > 0 && (
-                <View style={[s.tabBadge, tab === t.key && s.tabBadgeActive]}>
-                  <Text style={[s.tabBadgeText, tab === t.key && { color: colors.white }]}>{count}</Text>
+                <View style={[s.tabBadge, tab === tabItem.key && s.tabBadgeActive]}>
+                  <Text style={[s.tabBadgeText, tab === tabItem.key && { color: colors.white }]}>{count}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -627,11 +638,11 @@ export default function AppointmentsScreen() {
         }}
         style={{ flex: 1 }}
       >
-        {TABS.map((t, pageIdx) => {
+        {TABS.map((tabItem, pageIdx) => {
           const pageData = pageIdx === 0 ? upcoming : pageIdx === 1 ? missed : past;
           return (
             <ScrollView
-              key={t.key}
+              key={tabItem.key}
               style={{ width: screenWidth }}
               showsVerticalScrollIndicator={false}
               refreshControl={pageIdx === 0 ? <RefreshControl refreshing={refreshing} onRefresh={loadAppointments} tintColor={colors.primary[500]} /> : undefined}
@@ -641,16 +652,16 @@ export default function AppointmentsScreen() {
                 <View style={s.emptyCard}>
                   <Calendar size={36} color={colors.gray[300]} />
                   <Text style={s.emptyTitle}>
-                    {t.key === 'upcoming' ? 'No upcoming appointments' : t.key === 'missed' ? 'No missed appointments' : 'No past appointments'}
+                    {tabItem.key === 'upcoming' ? t('appointments.emptyUpcomingTitle') : tabItem.key === 'missed' ? t('appointments.emptyMissedTitle') : t('appointments.emptyPastTitle')}
                   </Text>
                   <Text style={s.emptyDesc}>
-                    {t.key === 'upcoming' ? 'Tap "Make new appointment" to book your next visit' : 'Your appointment history will appear here'}
+                    {tabItem.key === 'upcoming' ? t('appointments.emptyUpcomingDesc') : t('appointments.emptyOtherDesc')}
                   </Text>
-                  {t.key === 'upcoming' && (
+                  {tabItem.key === 'upcoming' && (
                     <TouchableOpacity style={s.emptyCta} onPress={() => setShowBooking(true)}
-                      accessibilityLabel="Book appointment" accessibilityRole="button">
+                      accessibilityLabel={t('appointments.a11yBook')} accessibilityRole="button">
                       <Plus size={16} color={colors.white} />
-                      <Text style={s.emptyCtaText}>Book Appointment</Text>
+                      <Text style={s.emptyCtaText}>{t('appointments.bookAppointment')}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -661,6 +672,9 @@ export default function AppointmentsScreen() {
                 const dateBlock = parseDateBlock(apt.date);
                 const spData = SPECIALTY_DATA[apt.specialty] || { icon: Stethoscope, color: colors.primary[600], bg: colors.primary[50], desc: '' };
                 const countdown = getDaysUntil(apt.date);
+                const dayDiff = Math.ceil((new Date(apt.date).getTime() - Date.now()) / 86400000);
+                const isTodayCountdown = dayDiff <= 0;
+                const isTomorrowCountdown = dayDiff === 1;
                 const isUpcoming = apt.status === 'booked';
                 const isPast = apt.status === 'completed' || apt.status === 'fulfilled';
 
@@ -684,12 +698,12 @@ export default function AppointmentsScreen() {
                           <Text style={s.detailHighlight}>{apt.time}</Text>
                           {isUpcoming && (
                             <View style={[s.countdownPill,
-                              countdown.startsWith('Today') && { backgroundColor: colors.red[50] },
-                              countdown.startsWith('Tomorrow') && { backgroundColor: colors.amber[50] },
+                              isTodayCountdown && { backgroundColor: colors.red[50] },
+                              isTomorrowCountdown && { backgroundColor: colors.amber[50] },
                             ]}>
                               <Text style={[s.countdownText,
-                                countdown.startsWith('Today') && { color: colors.red[600] },
-                                countdown.startsWith('Tomorrow') && { color: colors.amber[700] },
+                                isTodayCountdown && { color: colors.red[600] },
+                                isTomorrowCountdown && { color: colors.amber[700] },
                               ]}>{countdown}</Text>
                             </View>
                           )}
@@ -709,7 +723,7 @@ export default function AppointmentsScreen() {
                           </View>
                         )}
                         <Text style={s.visitType}>
-                          {apt.type === 'urgent' ? '⚠ Urgent Visit' : apt.type === 'initial' ? 'First Visit' : 'Repeat Visit'}
+                          {apt.type === 'urgent' ? `⚠ ${t('appointments.visitUrgent')}` : apt.type === 'initial' ? t('appointments.visitFirst') : t('appointments.visitRepeat')}
                         </Text>
                         {apt.preVisitPrep && (
                           <View style={s.prepBox}>
@@ -730,14 +744,14 @@ export default function AppointmentsScreen() {
                     {isUpcoming && (
                       <View style={s.actionRow}>
                         <TouchableOpacity style={s.cancelBtn} onPress={() => handleCancel(apt)}
-                          accessibilityLabel={`Cancel appointment with ${apt.doctorName}`} accessibilityRole="button">
+                          accessibilityLabel={t('appointments.a11yCancel', { doctor: apt.doctorName })} accessibilityRole="button">
                           <XCircle size={14} color={colors.red[500]} />
-                          <Text style={s.cancelText}>CANCEL</Text>
+                          <Text style={s.cancelText}>{t('appointments.cancel').toUpperCase()}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={s.rescheduleBtn} onPress={() => handleReschedule(apt)}
-                          accessibilityLabel={`Reschedule appointment with ${apt.doctorName}`} accessibilityRole="button">
+                          accessibilityLabel={t('appointments.a11yReschedule', { doctor: apt.doctorName })} accessibilityRole="button">
                           <RotateCcw size={14} color={colors.primary[600]} />
-                          <Text style={s.rescheduleText}>RESCHEDULE</Text>
+                          <Text style={s.rescheduleText}>{t('appointments.reschedule').toUpperCase()}</Text>
                         </TouchableOpacity>
 
                       </View>
@@ -745,12 +759,13 @@ export default function AppointmentsScreen() {
                     {isUpcoming && upcoming.length > 1 && (
                       <View style={s.linkedRow}>
                         <Link2 size={12} color={colors.gray[400]} />
-                        <Text style={s.linkedText}>Linked Appointments</Text>
+                        <Text style={s.linkedText}>{t('appointments.linkedAppointments')}</Text>
                       </View>
                     )}
                   </View>
                 );
               })}
+              <HelpFooter />
               <View style={{ height: 40 }} />
             </ScrollView>
           );

@@ -15,9 +15,11 @@ import {
   Plus, Check, Menu, MessageSquare, Trash2, PenSquare, Pencil, Brain, Search,
   ExternalLink, AlertTriangle, Handshake, FileText, CheckCircle, Calendar,
 } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../lib/auth';
 import { sendMessage as sendAIMessage, sendAppointmentMessage, createAgentSession, setSessionMapping, fetchPreVisitFromAgent, type ChatMessage, type AgentStep } from '../../lib/services';
 import { colors, typography, spacing, shadows } from '../../lib/theme';
+import { formatAppDate, getAppLocaleTag } from '../../lib/i18n/format';
 import { useNavigation, router } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -122,13 +124,6 @@ const LANGUAGES = [
   { code: 'TA', label: 'Tamil' },
 ] as const;
 
-const suggestions = [
-  { text: 'Show my lab results', icon: TestTube },
-  { text: 'Book an appointment', icon: CalendarClock },
-  { text: 'Review my medications', icon: Pill },
-  { text: 'What should I eat?', icon: ClipboardList },
-];
-
 /* ── Chat session type ── */
 interface ChatSession {
   id: string;
@@ -136,14 +131,6 @@ interface ChatSession {
   messages: ChatMessage[];
   createdAt: string;
 }
-
-const WELCOME_MSG: ChatMessage = {
-  id: 'welcome',
-  role: 'assistant',
-  content: 'Hello! I\'m your Med-SEAL AI health companion. I can help with medications, lab results, appointments, diet advice, and wellness.\n\nHow can I help you today?',
-  timestamp: new Date().toISOString(),
-  agentMode: 'general',
-};
 
 /* ── Step category → icon mapping (per CHAT_DISPLAY_GUIDE.md) ── */
 function getStepIcon(category: string) {
@@ -178,8 +165,24 @@ function getSourceLabel(url: string): string {
    ChatGPT-style Chat Screen
    ════════════════════════════════════════ */
 export default function ChatScreen() {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const navigation = useNavigation();
+
+  const suggestions = useMemo(() => [
+    { text: t('chat.suggestLabs'), icon: TestTube },
+    { text: t('chat.suggestAppointment'), icon: CalendarClock },
+    { text: t('chat.suggestMeds'), icon: Pill },
+    { text: t('chat.suggestDiet'), icon: ClipboardList },
+  ], [t]);
+
+  const welcomeMessage = useCallback((): ChatMessage => ({
+    id: 'welcome',
+    role: 'assistant',
+    content: t('chat.welcomeMessage'),
+    timestamp: new Date().toISOString(),
+    agentMode: 'general',
+  }), [t]);
 
   // ── Hide tab bar when keyboard is open (best practice for chat) ──
   useEffect(() => {
@@ -214,10 +217,23 @@ export default function ChatScreen() {
 
   const { user } = useAuth();
 
+  const chatBootstrapRef = useRef<{ id: string; sessions: ChatSession[] } | null>(null);
+  if (!chatBootstrapRef.current) {
+    const id = `s-${Date.now()}`;
+    chatBootstrapRef.current = {
+      id,
+      sessions: [{
+        id,
+        title: t('chat.newChatTitle'),
+        messages: [welcomeMessage()],
+        createdAt: new Date().toISOString(),
+      }],
+    };
+  }
+
   // ── Chat sessions (sidebar history + persistence) ──
-  const defaultSession: ChatSession = { id: `s-${Date.now()}`, title: 'New Chat', messages: [WELCOME_MSG], createdAt: new Date().toISOString() };
-  const [sessions, setSessions] = useState<ChatSession[]>([defaultSession]);
-  const [activeSessionId, setActiveSessionId] = useState(defaultSession.id);
+  const [sessions, setSessions] = useState<ChatSession[]>(() => chatBootstrapRef.current!.sessions);
+  const [activeSessionId, setActiveSessionId] = useState(() => chatBootstrapRef.current!.id);
   const [loaded, setLoaded] = useState(false);
 
   const STORAGE_KEY = `medseal-chat-${user?.fhirPatientId || user?.username || 'default'}`;
@@ -325,9 +341,10 @@ export default function ChatScreen() {
   /* ── New Chat ── */
   const handleNewChat = () => {
     const newId = `s-${Date.now()}`;
+    const w = welcomeMessage();
     const newSession: ChatSession = {
-      id: newId, title: 'New Chat',
-      messages: [{ ...WELCOME_MSG, id: `welcome-${newId}`, timestamp: new Date().toISOString() }],
+      id: newId, title: t('chat.newChatTitle'),
+      messages: [{ ...w, id: `welcome-${newId}`, timestamp: new Date().toISOString() }],
       createdAt: new Date().toISOString(),
     };
     setSessions((prev) => [newSession, ...prev]);
@@ -356,10 +373,10 @@ export default function ChatScreen() {
 
   /* ── Clear all sessions ── */
   const clearAllSessions = () => {
-    Alert.alert('Clear All Chats', 'Are you sure you want to delete all chat history?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('chat.clearAllTitle'), t('chat.clearAllMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete All', style: 'destructive',
+        text: t('chat.deleteAll'), style: 'destructive',
         onPress: () => {
           setSessions([]);
           setActiveSessionId('');
@@ -388,8 +405,8 @@ export default function ChatScreen() {
     if (sessions.length === 0) {
       const newId = `s-${Date.now()}`;
       const newSession: ChatSession = {
-        id: newId, title: msg ? msg.slice(0, 40) + (msg.length > 40 ? '...' : '') : 'New Chat',
-        messages: [{ ...WELCOME_MSG, id: `welcome-${newId}`, timestamp: new Date().toISOString() }],
+        id: newId, title: msg ? msg.slice(0, 40) + (msg.length > 40 ? '...' : '') : t('chat.newChatTitle'),
+        messages: [{ ...welcomeMessage(), id: `welcome-${newId}`, timestamp: new Date().toISOString() }],
         createdAt: new Date().toISOString(),
       };
       setSessions([newSession]);
@@ -399,11 +416,11 @@ export default function ChatScreen() {
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`, role: 'user',
-      content: msg || 'Analyze this image',
+      content: msg || t('chat.analyzeImage'),
       timestamp: new Date().toISOString(), language,
       imageUri: attachedImage || undefined,
     };
-    const updatedMsgs = [...(activeSession?.messages || [{ ...WELCOME_MSG, id: `welcome-${sessionId}`, timestamp: new Date().toISOString() }]), userMsg];
+    const updatedMsgs = [...(activeSession?.messages || [{ ...welcomeMessage(), id: `welcome-${sessionId}`, timestamp: new Date().toISOString() }]), userMsg];
     setSessions((prev) =>
       prev.map((s) => s.id === sessionId ? { ...s, messages: [...new Map([...s.messages, userMsg].map(m => [m.id, m])).values()] } : s),
     );
@@ -441,8 +458,8 @@ export default function ChatScreen() {
         // Add suggested actions for booking results
         if (reply.appointmentAction?.type === 'booking_success') {
           reply.suggestedActions = [
-            { label: 'View Appointments', actionType: 'navigate_appointments' },
-            { label: 'Book Another', actionType: 'book_another' },
+            { label: t('chat.actionViewAppointments'), actionType: 'navigate_appointments' },
+            { label: t('chat.actionBookAnother'), actionType: 'book_another' },
           ];
           // Auto-generate pre-visit summary (fire-and-forget)
           fetchPreVisitFromAgent(patientId)
@@ -452,18 +469,18 @@ export default function ChatScreen() {
             .catch(e => console.warn('[Chat] Pre-visit summary error:', e?.message));
         } else if (reply.appointmentAction?.type === 'booking_failed') {
           reply.suggestedActions = [
-            { label: 'Retry Booking', actionType: 'retry_booking' },
-            { label: 'View Appointments', actionType: 'navigate_appointments' },
+            { label: t('chat.actionRetryBooking'), actionType: 'retry_booking' },
+            { label: t('chat.actionViewAppointments'), actionType: 'navigate_appointments' },
           ];
         } else if (reply.appointmentAction?.type === 'cancel_success') {
           reply.suggestedActions = [
-            { label: 'View Appointments', actionType: 'navigate_appointments' },
+            { label: t('chat.actionViewAppointments'), actionType: 'navigate_appointments' },
           ];
         } else if (reply.appointmentAction?.type === 'slots_ready') {
           reply.suggestedActions = [
-            { label: 'Option 1', actionType: 'pick_slot_1' },
-            { label: 'Option 2', actionType: 'pick_slot_2' },
-            { label: 'More Slots', actionType: 'more_slots' },
+            { label: t('chat.actionOption1'), actionType: 'pick_slot_1' },
+            { label: t('chat.actionOption2'), actionType: 'pick_slot_2' },
+            { label: t('chat.actionMoreSlots'), actionType: 'more_slots' },
           ];
         }
 
@@ -473,7 +490,7 @@ export default function ChatScreen() {
       } else {
         // Normal (non-appointment) message
         const reply = await sendAIMessage(
-          msg || 'Analyze this image',
+          msg || t('chat.analyzeImage'),
           language,
           activeSession?.messages || [],
           patientId,
@@ -487,7 +504,7 @@ export default function ChatScreen() {
     } catch {
       const errMsg: ChatMessage = {
         id: `err-${Date.now()}`, role: 'assistant',
-        content: 'Sorry, I had trouble processing that. Please try again.',
+        content: t('chat.errorGeneric'),
         timestamp: new Date().toISOString(),
       };
       setSessions((prev) =>
@@ -505,7 +522,7 @@ export default function ChatScreen() {
     const permFn = useCamera ? ImagePicker.requestCameraPermissionsAsync : ImagePicker.requestMediaLibraryPermissionsAsync;
     const { status } = await permFn();
     if (status !== 'granted') {
-      Alert.alert('Permission Needed', `Please allow ${useCamera ? 'camera' : 'photo library'} access.`);
+      Alert.alert(t('chat.permissionTitle'), useCamera ? t('chat.permissionCamera') : t('chat.permissionLibrary'));
       return;
     }
     const pickerFn = useCamera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
@@ -531,7 +548,7 @@ export default function ChatScreen() {
   /* ── Copy message to clipboard ── */
   const handleCopyMessage = (text: string) => {
     Clipboard.setString(text);
-    Alert.alert('Copied', 'Message copied to clipboard.');
+    Alert.alert(t('chat.copiedTitle'), t('chat.copiedMessage'));
   };
 
   /* ── Inline edit state ── */
@@ -587,7 +604,7 @@ export default function ChatScreen() {
     } catch {
       const errMsg: ChatMessage = {
         id: `err-${Date.now()}`, role: 'assistant',
-        content: 'Sorry, I had trouble processing that. Please try again.',
+        content: t('chat.errorGeneric'),
         timestamp: new Date().toISOString(),
       };
       setSessions(prev =>
@@ -637,7 +654,7 @@ export default function ChatScreen() {
               style={s.contextPill}
               onPress={() => toggleThinking(item.id)}
               activeOpacity={0.7}
-              accessibilityLabel={`${contextLabel}. ${isThinkingExpanded ? 'Collapse' : 'Expand'} details`}
+              accessibilityLabel={`${contextLabel}. ${isThinkingExpanded ? t('chat.a11yCollapse') : t('chat.a11yExpand')}`}
               accessibilityRole="button">
               <Search size={13} color="#1E40AF" />
               <Text style={s.contextPillText} numberOfLines={isThinkingExpanded ? undefined : 1}>
@@ -718,9 +735,9 @@ export default function ChatScreen() {
                   <TouchableOpacity
                     style={[s.sourceChip, { backgroundColor: colors.gray[100], borderColor: colors.gray[200] }]}
                     onPress={() => setExpandedRefs(prev => ({ ...prev, [item.id]: true }))}
-                    accessibilityLabel={`Show ${sourceLabels.length - 3} more sources`}
+                    accessibilityLabel={t('chat.a11yMoreSources', { count: sourceLabels.length - 3 })}
                     accessibilityRole="button">
-                    <Text style={[s.sourceChipText, { color: colors.gray[600] }]}>+{sourceLabels.length - 3} more</Text>
+                    <Text style={[s.sourceChipText, { color: colors.gray[600] }]}>{t('chat.moreSources', { count: sourceLabels.length - 3 })}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -730,7 +747,7 @@ export default function ChatScreen() {
           {/* ── Footer ── */}
           <View style={s.msgFooter}>
             <Text style={[s.msgTime, isUser && { color: 'rgba(255,255,255,0.5)' }]}>
-              {new Date(item.timestamp).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' })}
+              {new Date(item.timestamp).toLocaleTimeString(getAppLocaleTag(), { hour: '2-digit', minute: '2-digit' })}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
               {isUser && editingMessageId === item.id ? (
@@ -738,12 +755,12 @@ export default function ChatScreen() {
                 <>
                   <TouchableOpacity style={[s.msgActionBtn, { backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 12, paddingHorizontal: 6 }]}
                     onPress={() => { setEditingMessageId(null); setEditingText(''); }}
-                    accessibilityLabel="Cancel edit" accessibilityRole="button">
+                    accessibilityLabel={t('chat.a11yCancelEdit')} accessibilityRole="button">
                     <X size={12} color="rgba(255,255,255,0.7)" />
                   </TouchableOpacity>
                   <TouchableOpacity style={[s.msgActionBtn, { backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 12, paddingHorizontal: 6 }]}
                     onPress={() => handleEditSubmit(item)}
-                    accessibilityLabel="Submit edit" accessibilityRole="button">
+                    accessibilityLabel={t('chat.a11ySubmitEdit')} accessibilityRole="button">
                     <Send size={12} color="#fff" />
                   </TouchableOpacity>
                 </>
@@ -752,13 +769,13 @@ export default function ChatScreen() {
                 <>
                   <TouchableOpacity style={s.msgActionBtn}
                     onPress={() => handleCopyMessage(item.content)}
-                    accessibilityLabel="Copy message" accessibilityRole="button">
+                    accessibilityLabel={t('chat.a11yCopyMessage')} accessibilityRole="button">
                     <Copy size={12} color={isUser ? 'rgba(255,255,255,0.5)' : colors.gray[400]} />
                   </TouchableOpacity>
-                  {isUser && item.id !== 'welcome' && (
+                  {isUser && !String(item.id).startsWith('welcome') && (
                     <TouchableOpacity style={s.msgActionBtn}
                       onPress={() => handleEditMessage(item)}
-                      accessibilityLabel="Edit and resend message" accessibilityRole="button">
+                      accessibilityLabel={t('chat.a11yEditMessage')} accessibilityRole="button">
                       <Pencil size={12} color="rgba(255,255,255,0.5)" />
                     </TouchableOpacity>
                   )}
@@ -826,11 +843,11 @@ export default function ChatScreen() {
                 item.appointmentAction.type === 'cancel_failed' && { color: '#DC2626' },
                 item.appointmentAction.type === 'slots_ready' && { color: '#2563EB' },
               ]}>
-                {item.appointmentAction.type === 'booking_success' && 'Appointment Confirmed'}
-                {item.appointmentAction.type === 'booking_failed' && 'Booking Not Verified'}
-                {item.appointmentAction.type === 'cancel_success' && 'Appointment Cancelled'}
-                {item.appointmentAction.type === 'cancel_failed' && 'Cancel Failed'}
-                {item.appointmentAction.type === 'slots_ready' && 'Available Slots'}
+                {item.appointmentAction.type === 'booking_success' && t('chat.bannerBookingConfirmed')}
+                {item.appointmentAction.type === 'booking_failed' && t('chat.bannerBookingFailed')}
+                {item.appointmentAction.type === 'cancel_success' && t('chat.bannerCancelSuccess')}
+                {item.appointmentAction.type === 'cancel_failed' && t('chat.bannerCancelFailed')}
+                {item.appointmentAction.type === 'slots_ready' && t('chat.bannerSlotsReady')}
               </Text>
             </View>
           )}
@@ -860,11 +877,11 @@ export default function ChatScreen() {
       {/* ═══ SIDEBAR ═══ */}
       <Animated.View style={[s.sidebar, { transform: [{ translateX: sidebarAnim }] }]}>
         <View style={s.sidebarHeader}>
-          <Text style={s.sidebarTitle}>Chat History</Text>
+          <Text style={s.sidebarTitle}>{t('chat.sidebarTitle')}</Text>
           <TouchableOpacity style={s.newChatBtn} onPress={handleNewChat}
-            accessibilityLabel="Start new chat" accessibilityRole="button">
+            accessibilityLabel={t('chat.a11yNewChat')} accessibilityRole="button">
             <PenSquare size={16} color={colors.white} />
-            <Text style={s.newChatText}>New Chat</Text>
+            <Text style={s.newChatText}>{t('chat.newChatTitle')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -877,18 +894,18 @@ export default function ChatScreen() {
               <TouchableOpacity
                 style={[s.sessionItem, isActive && s.sessionItemActive]}
                 onPress={() => switchSession(item.id)}
-                accessibilityLabel={`Chat: ${item.title}`} accessibilityRole="button">
+                accessibilityLabel={t('chat.a11yChatSession', { title: item.title })} accessibilityRole="button">
                 <MessageSquare size={16} color={isActive ? colors.primary[600] : colors.gray[400]} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.sessionTitle, isActive && { color: colors.primary[700] }]} numberOfLines={1}>
                     {item.title}
                   </Text>
                   <Text style={s.sessionDate}>
-                    {new Date(item.createdAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })}
+                    {formatAppDate(item.createdAt, { day: 'numeric', month: 'short' })}
                   </Text>
                 </View>
                 <TouchableOpacity style={s.deleteBtn} onPress={() => deleteSession(item.id)}
-                  accessibilityLabel={`Delete chat ${item.title}`} accessibilityRole="button">
+                  accessibilityLabel={t('chat.a11yDeleteChat', { title: item.title })} accessibilityRole="button">
                   <Trash2 size={14} color={colors.gray[400]} />
                 </TouchableOpacity>
               </TouchableOpacity>
@@ -898,15 +915,15 @@ export default function ChatScreen() {
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 20 }}
           ListEmptyComponent={
             <View style={{ paddingHorizontal: 16, paddingTop: 20 }}>
-              <Text style={{ fontSize: 13, fontFamily: typography.fontFamily, color: colors.gray[400], textAlign: 'center' }}>No chat history yet</Text>
+              <Text style={{ fontSize: 13, fontFamily: typography.fontFamily, color: colors.gray[400], textAlign: 'center' }}>{t('chat.noHistory')}</Text>
             </View>
           }
         />
         {sessions.length > 0 && (
           <TouchableOpacity style={s.clearAllBtn} onPress={clearAllSessions}
-            accessibilityLabel="Clear all chat history" accessibilityRole="button">
+            accessibilityLabel={t('chat.a11yClearAll')} accessibilityRole="button">
             <Trash2 size={14} color={colors.red[500]} />
-            <Text style={s.clearAllText}>Clear All Chats</Text>
+            <Text style={s.clearAllText}>{t('chat.clearAllChats')}</Text>
           </TouchableOpacity>
         )}
       </Animated.View>
@@ -915,22 +932,22 @@ export default function ChatScreen() {
       {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.menuBtn} onPress={() => toggleSidebar(true)}
-          accessibilityLabel="Open chat history" accessibilityRole="button">
+          accessibilityLabel={t('chat.a11yOpenHistory')} accessibilityRole="button">
           <Menu size={20} color={colors.gray[700]} />
         </TouchableOpacity>
         <View style={s.headerCenter}>
           <View style={s.headerIcon}><Stethoscope size={16} color={colors.primary[600]} /></View>
-          <Text style={s.headerTitle}>Med-SEAL AI</Text>
+          <Text style={s.headerTitle}>{t('chat.headerTitle')}</Text>
         </View>
 
         {/* Context Window Ring */}
         <TouchableOpacity
           style={s.contextRingBtn}
           onPress={() => Alert.alert(
-            'Context Window',
-            `Tokens used: ~${contextInfo.estimatedTokens.toLocaleString()} / ${MAX_CONTEXT_TOKENS.toLocaleString()}\nRemaining: ~${contextInfo.remaining.toLocaleString()}\nMessages: ${contextInfo.messageCount}`,
+            t('chat.memoryTitle'),
+            t('chat.memoryBody', { percent: Math.round(contextInfo.usedPct), count: contextInfo.messageCount }),
           )}
-          accessibilityLabel={`Context window ${Math.round(contextInfo.usedPct)}% used`}
+          accessibilityLabel={t('chat.memoryA11y', { percent: Math.round(contextInfo.usedPct) })}
           accessibilityRole="button"
         >
           {(() => {
@@ -958,7 +975,7 @@ export default function ChatScreen() {
 
         {/* Language Dropdown */}
         <TouchableOpacity style={s.langBtn} onPress={() => setShowLangPicker(true)}
-          accessibilityLabel={`Language: ${currentLang.label}. Tap to change`} accessibilityRole="button">
+          accessibilityLabel={t('chat.langA11y', { label: currentLang.label })} accessibilityRole="button">
           <Globe size={14} color={colors.gray[600]} />
           <Text style={s.langBtnText}>{currentLang.code}</Text>
           <ChevronDown size={12} color={colors.gray[400]} />
@@ -969,14 +986,14 @@ export default function ChatScreen() {
       <Modal visible={showLangPicker} transparent animationType="fade">
         <Pressable style={s.modalOverlay} onPress={() => setShowLangPicker(false)}>
           <View style={s.langPickerCard}>
-            <Text style={s.langPickerTitle}>Select Language</Text>
-            <Text style={s.langPickerSub}>AI will respond in your chosen language</Text>
+            <Text style={s.langPickerTitle}>{t('chat.langPickerTitle')}</Text>
+            <Text style={s.langPickerSub}>{t('chat.langPickerSub')}</Text>
             {LANGUAGES.map((l) => {
               const isSelected = l.code === language;
               return (
                 <TouchableOpacity key={l.code} style={[s.langOption, isSelected && s.langOptionActive]}
                   onPress={() => { setLanguage(l.code); setShowLangPicker(false); }}
-                  accessibilityLabel={`${l.label}${isSelected ? ', selected' : ''}`} accessibilityRole="radio">
+                  accessibilityLabel={isSelected ? t('chat.langOptionA11y', { label: l.label, selected: t('chat.selectedSuffix') }) : t('chat.langOptionA11y', { label: l.label, selected: '' })} accessibilityRole="radio">
                   <View style={[s.langDot, isSelected && s.langDotActive]}>
                     <Text style={s.langDotText}>{l.code}</Text>
                   </View>
@@ -1001,8 +1018,8 @@ export default function ChatScreen() {
           messages.length <= 1 ? (
             <View style={s.welcomeBox}>
               <View style={s.welcomeIconCircle}><Bot size={28} color={colors.primary[600]} /></View>
-              <Text style={s.welcomeTitle}>How can I help you today?</Text>
-              <Text style={s.welcomeSub}>Ask me about your health, medications, appointments, or diet</Text>
+              <Text style={s.welcomeTitle}>{t('chat.welcomeTitle')}</Text>
+              <Text style={s.welcomeSub}>{t('chat.welcomeSub')}</Text>
               <View style={s.suggestGrid}>
                 {suggestions.map((sug) => {
                   const Icon = sug.icon;
@@ -1027,10 +1044,10 @@ export default function ChatScreen() {
                 <ActivityIndicator size="small" color={colors.primary[500]} />
                 <Text style={s.tlHeaderText}>
                   {appointmentStatus === 'verifying'
-                    ? 'Confirming with clinic records...'
+                    ? t('chat.thinkingVerifying')
                     : liveSteps.length > 0
                     ? liveSteps[liveSteps.length - 1].action
-                    : 'Thinking...'}
+                    : t('chat.thinkingDefault')}
                 </Text>
               </View>
 
@@ -1064,7 +1081,11 @@ export default function ChatScreen() {
                             {step.action}
                           </Text>
                           {step.sources_count != null && (
-                            <Text style={s.tlMeta}>{step.sources_count} source{step.sources_count !== 1 ? 's' : ''}</Text>
+                            <Text style={s.tlMeta}>
+                            {step.sources_count === 1
+                              ? t('chat.sourceSingular', { count: step.sources_count })
+                              : t('chat.sourcePlural', { count: step.sources_count ?? 0 })}
+                          </Text>
                           )}
                         </View>
                       </View>
@@ -1081,9 +1102,9 @@ export default function ChatScreen() {
       {attachedImage && (
         <View style={s.attachPreview}>
           <Image source={{ uri: attachedImage }} style={s.attachThumb} />
-          <Text style={s.attachLabel}>Image attached</Text>
+          <Text style={s.attachLabel}>{t('chat.imageAttached')}</Text>
           <TouchableOpacity style={s.attachRemove} onPress={() => setAttachedImage(null)}
-            accessibilityLabel="Remove image" accessibilityRole="button">
+            accessibilityLabel={t('chat.a11yRemoveImage')} accessibilityRole="button">
             <X size={14} color={colors.gray[500]} />
           </TouchableOpacity>
         </View>
@@ -1092,16 +1113,16 @@ export default function ChatScreen() {
       {/* Input Bar — no extra KeyboardAvoidingView, parent wraps everything */}
       <View style={s.inputBar}>
         <TouchableOpacity style={s.attachBtn} onPress={() => setShowAttachMenu(!showAttachMenu)}
-          accessibilityLabel="Attach image" accessibilityRole="button">
+          accessibilityLabel={t('chat.a11yAttachImage')} accessibilityRole="button">
           <Plus size={20} color={colors.gray[500]} />
         </TouchableOpacity>
-        <TextInput style={s.textInput} placeholder="Message Med-SEAL AI..."
+        <TextInput style={s.textInput} placeholder={t('chat.inputPlaceholder')}
           placeholderTextColor={colors.gray[400]} value={input} onChangeText={setInput}
           onSubmitEditing={() => handleSend()} returnKeyType="send" multiline maxLength={2000}
-          accessibilityLabel="Type your message" />
+          accessibilityLabel={t('chat.a11yTypeMessage')} />
         <TouchableOpacity style={[s.sendBtn, (!input.trim() && !attachedImage) && { opacity: 0.3 }]}
           onPress={() => handleSend()} disabled={!input.trim() && !attachedImage}
-          accessibilityLabel="Send message" accessibilityRole="button">
+          accessibilityLabel={t('chat.a11ySendMessage')} accessibilityRole="button">
           <Send size={16} color={colors.white} />
         </TouchableOpacity>
       </View>
@@ -1110,18 +1131,18 @@ export default function ChatScreen() {
       {showAttachMenu && (
         <View style={s.attachMenu}>
           <TouchableOpacity style={s.attachMenuItem} onPress={() => pickImage(false)}
-            accessibilityLabel="Photo Library" accessibilityRole="button">
+            accessibilityLabel={t('chat.a11yPhotoLibrary')} accessibilityRole="button">
             <View style={[s.attachMenuIcon, { backgroundColor: colors.primary[50] }]}>
               <ImageIcon size={18} color={colors.primary[600]} />
             </View>
-            <Text style={s.attachMenuText}>Photo Library</Text>
+            <Text style={s.attachMenuText}>{t('chat.photoLibrary')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.attachMenuItem} onPress={() => pickImage(true)}
-            accessibilityLabel="Camera" accessibilityRole="button">
+            accessibilityLabel={t('chat.a11yCamera')} accessibilityRole="button">
             <View style={[s.attachMenuIcon, { backgroundColor: colors.teal[50] }]}>
               <Camera size={18} color={colors.teal[600]} />
             </View>
-            <Text style={s.attachMenuText}>Camera</Text>
+            <Text style={s.attachMenuText}>{t('chat.camera')}</Text>
           </TouchableOpacity>
         </View>
       )}

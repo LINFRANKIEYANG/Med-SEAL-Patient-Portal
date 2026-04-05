@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert,
   ActivityIndicator, Modal, Pressable, RefreshControl, LayoutAnimation,
@@ -17,31 +17,32 @@ import {
 } from '../lib/services';
 import { colors, typography, spacing, shadows } from '../lib/theme';
 import { useAuth } from '../lib/auth';
-
-/* ── Meal type config ── */
-const MEAL_TYPES: { value: MealLog['mealType']; label: string; icon: any; color: string }[] = [
-  { value: 'breakfast', label: 'Breakfast', icon: Coffee, color: '#D97706' },
-  { value: 'lunch', label: 'Lunch', icon: Sun, color: '#2563EB' },
-  { value: 'dinner', label: 'Dinner', icon: Moon, color: '#7C3AED' },
-  { value: 'snack', label: 'Snack', icon: Apple, color: '#059669' },
-];
-
-/* ── Time formatting ── */
-function timeAgo(date: string): string {
-  const diff = Date.now() - new Date(date).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(date).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
-}
+import { useTranslation } from 'react-i18next';
+import { getAppLocaleTag } from '../lib/i18n/format';
 
 export default function LifestyleScreen() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId || '';
+
+  const MEAL_TYPES = useMemo((): { value: MealLog['mealType']; label: string; icon: any; color: string }[] => [
+    { value: 'breakfast', label: t('lifestyle.mealBreakfast'), icon: Coffee, color: '#D97706' },
+    { value: 'lunch', label: t('lifestyle.mealLunch'), icon: Sun, color: '#2563EB' },
+    { value: 'dinner', label: t('lifestyle.mealDinner'), icon: Moon, color: '#7C3AED' },
+    { value: 'snack', label: t('lifestyle.mealSnack'), icon: Apple, color: '#059669' },
+  ], [t]);
+
+  const timeAgo = useCallback((date: string) => {
+    const diff = Date.now() - new Date(date).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return t('lifestyle.justNow');
+    if (mins < 60) return t('lifestyle.minutesAgo', { count: mins });
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return t('lifestyle.hoursAgo', { count: hrs });
+    const days = Math.floor(hrs / 24);
+    if (days < 7) return t('lifestyle.daysAgo', { count: days });
+    return new Date(date).toLocaleDateString(getAppLocaleTag(), { day: 'numeric', month: 'short' });
+  }, [t]);
 
   const [goals, setGoals] = useState<HealthGoal[]>([]);
   const [recs, setRecs] = useState<DietaryRecommendation | null>(null);
@@ -79,7 +80,7 @@ export default function LifestyleScreen() {
 
   const handleLogMeal = async () => {
     if (!mealDesc.trim()) {
-      Alert.alert('What did you have?', 'Please describe your meal so we can give helpful advice.');
+      Alert.alert(t('lifestyle.mealLogWhatTitle'), t('lifestyle.mealLogWhatMessage'));
       return;
     }
     setSubmitting(true);
@@ -87,7 +88,7 @@ export default function LifestyleScreen() {
     setSubmitting(false);
     setShowMealForm(false);
     setMealDesc('');
-    Alert.alert('Logged ✓', 'Your meal has been recorded.');
+    Alert.alert(t('lifestyle.mealLoggedTitle'), t('lifestyle.mealLoggedMessage'));
     loadData();
   };
 
@@ -98,7 +99,7 @@ export default function LifestyleScreen() {
       setDietPlan(plan);
       setShowPlanModal(true);
     } catch {
-      Alert.alert('Error', 'Could not generate diet plan. Please try again.');
+      Alert.alert(t('lifestyle.planErrorTitle'), t('lifestyle.planErrorMessage'));
     }
     setGeneratingPlan(false);
   };
@@ -120,17 +121,17 @@ export default function LifestyleScreen() {
       {/* Header */}
       <View style={s.headerBar}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}
-          accessibilityLabel="Go back" accessibilityRole="button">
+          accessibilityLabel={t('stack.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerTitle} accessibilityRole="header">Diet & Lifestyle</Text>
-          <Text style={s.headerSub}>{goalsActive} goals · {totalMeals} meals logged</Text>
+          <Text style={s.headerTitle} accessibilityRole="header">{t('lifestyle.screenHeader')}</Text>
+          <Text style={s.headerSub}>{t('lifestyle.headerSub', { goalsActive, totalMeals })}</Text>
         </View>
         <TouchableOpacity style={s.logBtn} onPress={() => setShowMealForm(true)}
-          accessibilityLabel="Log a meal" accessibilityRole="button">
+          accessibilityLabel={t('lifestyle.a11yLogMeal')} accessibilityRole="button">
           <Plus size={16} color={colors.white} />
-          <Text style={s.logBtnText}>Log</Text>
+          <Text style={s.logBtnText}>{t('lifestyle.log')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -145,7 +146,7 @@ export default function LifestyleScreen() {
           onPress={handleGeneratePlan}
           disabled={generatingPlan}
           activeOpacity={0.85}
-          accessibilityLabel="Generate AI diet plan grounded on your medical records"
+          accessibilityLabel={t('lifestyle.a11yGeneratePlan')}
           accessibilityRole="button">
           <View style={s.aiPlanGradient}>
             <View style={s.aiPlanIcon}>
@@ -157,11 +158,9 @@ export default function LifestyleScreen() {
             </View>
             <View style={s.aiPlanContent}>
               <Text style={s.aiPlanTitle}>
-                {generatingPlan ? 'Generating your plan...' : 'Generate AI Diet Plan'}
+                {generatingPlan ? t('lifestyle.generatingPlan') : t('lifestyle.aiCardTitle')}
               </Text>
-              <Text style={s.aiPlanDesc}>
-                Personalized plan grounded on your conditions, medications & lab results
-              </Text>
+              <Text style={s.aiPlanDesc}>{t('lifestyle.aiCardDesc')}</Text>
             </View>
             <ChevronRight size={18} color="rgba(255,255,255,0.6)" />
           </View>
@@ -169,19 +168,19 @@ export default function LifestyleScreen() {
           <View style={s.groundedRow}>
             <View style={s.groundedBadge}>
               <Heart size={10} color={colors.primary[600]} />
-              <Text style={s.groundedText}>Conditions</Text>
+              <Text style={s.groundedText}>{t('lifestyle.groundingConditions')}</Text>
             </View>
             <View style={s.groundedBadge}>
               <Pill size={10} color={colors.primary[600]} />
-              <Text style={s.groundedText}>Medications</Text>
+              <Text style={s.groundedText}>{t('lifestyle.groundingMedications')}</Text>
             </View>
             <View style={s.groundedBadge}>
               <FileText size={10} color={colors.primary[600]} />
-              <Text style={s.groundedText}>Lab Results</Text>
+              <Text style={s.groundedText}>{t('lifestyle.groundingLabResults')}</Text>
             </View>
             <View style={s.groundedBadge}>
               <Zap size={10} color={colors.primary[600]} />
-              <Text style={s.groundedText}>Vitals</Text>
+              <Text style={s.groundedText}>{t('lifestyle.groundingVitals')}</Text>
             </View>
           </View>
         </TouchableOpacity>
@@ -190,29 +189,29 @@ export default function LifestyleScreen() {
         <View style={s.statsRow}>
           <View style={s.statCard}>
             <Text style={s.statNum}>{totalMeals}</Text>
-            <Text style={s.statLabel}>Meals Logged</Text>
+            <Text style={s.statLabel}>{t('lifestyle.statMealsLogged')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={s.statNum}>{goalsActive}</Text>
-            <Text style={s.statLabel}>Active Goals</Text>
+            <Text style={s.statLabel}>{t('lifestyle.statActiveGoals')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={[s.statNum, { color: colors.green[600] }]}>{goalsCompleted}</Text>
-            <Text style={s.statLabel}>Achieved</Text>
+            <Text style={s.statLabel}>{t('lifestyle.statAchieved')}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={s.statNum}>{recs?.warnings.length || 0}</Text>
-            <Text style={s.statLabel}>Warnings</Text>
+            <Text style={s.statLabel}>{t('lifestyle.statWarnings')}</Text>
           </View>
         </View>
 
         {/* ═══ Log Meal CTA (when form is hidden) ═══ */}
         <TouchableOpacity style={s.logCta} onPress={() => setShowMealForm(true)} activeOpacity={0.8}
-          accessibilityLabel="Log a meal to get personalised advice" accessibilityRole="button">
+          accessibilityLabel={t('lifestyle.a11yLogMealCta')} accessibilityRole="button">
           <Utensils size={18} color={colors.green[600]} />
           <View style={{ flex: 1 }}>
-            <Text style={s.logCtaTitle}>Log what you ate</Text>
-            <Text style={s.logCtaDesc}>Track meals for personalised nutrition insights</Text>
+            <Text style={s.logCtaTitle}>{t('lifestyle.logCtaTitle')}</Text>
+            <Text style={s.logCtaDesc}>{t('lifestyle.logCtaDesc')}</Text>
           </View>
           <ChevronRight size={16} color={colors.gray[300]} />
         </TouchableOpacity>
@@ -221,7 +220,7 @@ export default function LifestyleScreen() {
         {recs && (
           <>
             <TouchableOpacity style={s.sectionHeader} onPress={() => toggleSection('recs')}>
-              <Text style={s.sectionLabel}>Recommendations</Text>
+              <Text style={s.sectionLabel}>{t('lifestyle.sectionRecommendations')}</Text>
               <ChevronDown size={16} color={colors.gray[400]}
                 style={{ transform: [{ rotate: expandedRecs ? '0deg' : '-90deg' }] }} />
             </TouchableOpacity>
@@ -238,10 +237,10 @@ export default function LifestyleScreen() {
                 </View>
 
                 {recs.warnings.length > 0 && (
-                  <View style={s.warningCard} accessibilityLabel="Dietary warnings">
+                  <View style={s.warningCard} accessibilityLabel={t('lifestyle.a11yDietaryWarnings')}>
                     <ShieldAlert size={16} color={colors.red[500]} />
                     <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={s.warningTitle}>⚠️ Things to watch</Text>
+                      <Text style={s.warningTitle}>{t('lifestyle.warningTitle')}</Text>
                       {recs.warnings.map((w, i) => (
                         <Text key={i} style={s.warningText}>• {w}</Text>
                       ))}
@@ -251,7 +250,7 @@ export default function LifestyleScreen() {
 
                 {recs.alternatives.length > 0 && (
                   <View style={s.altsCard}>
-                    <Text style={s.altsTitle}>Better Alternatives</Text>
+                    <Text style={s.altsTitle}>{t('lifestyle.altsTitle')}</Text>
                     {recs.alternatives.map((alt, i) => (
                       <View key={i} style={s.altRow}>
                         <View style={s.altOrigBox}>
@@ -274,7 +273,7 @@ export default function LifestyleScreen() {
 
         {/* ═══ Health Goals (collapsible) ═══ */}
         <TouchableOpacity style={s.sectionHeader} onPress={() => toggleSection('goals')}>
-          <Text style={s.sectionLabel}>Health Goals</Text>
+          <Text style={s.sectionLabel}>{t('lifestyle.sectionHealthGoals')}</Text>
           <ChevronDown size={16} color={colors.gray[400]}
             style={{ transform: [{ rotate: expandedGoals ? '0deg' : '-90deg' }] }} />
         </TouchableOpacity>
@@ -284,10 +283,10 @@ export default function LifestyleScreen() {
           const isComplete = pct >= 100;
           const StatusIcon = isComplete ? CheckCircle : pct >= 50 ? Target : AlertTriangle;
           const statusColor = isComplete ? colors.green[600] : pct >= 50 ? colors.primary[600] : colors.amber[600];
-          const statusText = isComplete ? 'Achieved' : pct >= 50 ? 'On track' : 'Keep going';
+          const statusText = isComplete ? t('lifestyle.goalAchievedShort') : pct >= 50 ? t('lifestyle.goalOnTrack') : t('lifestyle.goalKeepGoing');
           return (
             <View key={goal.id} style={s.goalCard}
-              accessibilityLabel={`${goal.description}, ${pct}% complete, ${statusText}`}>
+              accessibilityLabel={t('lifestyle.goalA11y', { desc: goal.description, pct, status: statusText })}>
               <View style={s.goalTop}>
                 <Target size={14} color={colors.primary[600]} />
                 <Text style={s.goalDesc}>{goal.description}</Text>
@@ -300,7 +299,7 @@ export default function LifestyleScreen() {
                 <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: statusColor }]} />
               </View>
               <View style={s.goalBottom}>
-                <Text style={s.goalProgress}>{pct}% complete</Text>
+                <Text style={s.goalProgress}>{t('lifestyle.goalProgressPct', { pct })}</Text>
                 {goal.currentValue != null && goal.targetValue != null && (
                   <Text style={s.goalValues}>{goal.currentValue} / {goal.targetValue} {goal.targetUnit}</Text>
                 )}
@@ -312,13 +311,13 @@ export default function LifestyleScreen() {
         {expandedGoals && goals.length === 0 && (
           <View style={s.emptyCard}>
             <Target size={24} color={colors.gray[300]} />
-            <Text style={s.emptyText}>No health goals set yet. Ask your doctor about nutrition goals.</Text>
+            <Text style={s.emptyText}>{t('lifestyle.emptyGoals')}</Text>
           </View>
         )}
 
         {/* ═══ Meal History (collapsible) ═══ */}
         <TouchableOpacity style={s.sectionHeader} onPress={() => toggleSection('history')}>
-          <Text style={s.sectionLabel}>Recent Meals</Text>
+          <Text style={s.sectionLabel}>{t('lifestyle.sectionRecentMeals')}</Text>
           <ChevronDown size={16} color={colors.gray[400]}
             style={{ transform: [{ rotate: expandedHistory ? '0deg' : '-90deg' }] }} />
         </TouchableOpacity>
@@ -355,7 +354,7 @@ export default function LifestyleScreen() {
         {expandedHistory && mealHistory.length === 0 && (
           <View style={s.emptyCard}>
             <Utensils size={24} color={colors.gray[300]} />
-            <Text style={s.emptyText}>No meals logged yet. Start tracking to get personalised nutrition advice.</Text>
+            <Text style={s.emptyText}>{t('lifestyle.emptyMeals')}</Text>
           </View>
         )}
 
@@ -374,17 +373,17 @@ export default function LifestyleScreen() {
                 <View style={s.modalHandle} />
                 <View style={s.modalHeader}>
                   <View>
-                    <Text style={s.modalTitle}>Log a Meal</Text>
-                    <Text style={s.modalSub}>What did you eat?</Text>
+                    <Text style={s.modalTitle}>{t('lifestyle.modalLogMealTitle')}</Text>
+                    <Text style={s.modalSub}>{t('lifestyle.modalLogMealSub')}</Text>
                   </View>
                   <TouchableOpacity style={s.modalCloseBtn} onPress={() => setShowMealForm(false)}
-                    accessibilityLabel="Close" accessibilityRole="button">
+                    accessibilityLabel={t('lifestyle.a11yModalClose')} accessibilityRole="button">
                     <X size={18} color={colors.gray[500]} />
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
-                  <Text style={s.label}>Meal Type</Text>
+                  <Text style={s.label}>{t('lifestyle.labelMealType')}</Text>
                   <View style={s.mealTypeRow}>
                     {MEAL_TYPES.map(mt => {
                       const Icon = mt.icon;
@@ -393,7 +392,11 @@ export default function LifestyleScreen() {
                         <TouchableOpacity key={mt.value}
                           style={[s.mealTypeBtn, isActive && { backgroundColor: mt.color, borderColor: mt.color }]}
                           onPress={() => setMealType(mt.value)}
-                          accessibilityLabel={`${mt.label}${isActive ? ', selected' : ''}`} accessibilityRole="radio">
+                          accessibilityLabel={t('lifestyle.mealTypeA11y', {
+                            label: mt.label,
+                            selected: isActive ? t('lifestyle.mealTypeSelected') : '',
+                          })}
+                          accessibilityRole="radio">
                           <Icon size={14} color={isActive ? colors.white : colors.gray[500]} />
                           <Text style={[s.mealTypeText, isActive && { color: colors.white }]}>{mt.label}</Text>
                         </TouchableOpacity>
@@ -401,21 +404,21 @@ export default function LifestyleScreen() {
                     })}
                   </View>
 
-                  <Text style={s.label}>Description</Text>
+                  <Text style={s.label}>{t('lifestyle.labelDescription')}</Text>
                   <TextInput
                     style={[s.input, { height: 100, textAlignVertical: 'top' }]}
-                    placeholder="e.g. Brown rice with chicken and vegetables from hawker centre"
+                    placeholder={t('lifestyle.mealPlaceholder')}
                     placeholderTextColor={colors.gray[400]}
                     value={mealDesc} onChangeText={setMealDesc} multiline
-                    accessibilityLabel="Describe your meal" />
+                    accessibilityLabel={t('lifestyle.a11yDescribeMeal')} />
 
                   <TouchableOpacity
                     style={[s.submitBtn, (submitting || !mealDesc.trim()) && { opacity: 0.5 }]}
                     onPress={handleLogMeal}
                     disabled={submitting || !mealDesc.trim()}
-                    accessibilityLabel="Log this meal" accessibilityRole="button">
+                    accessibilityLabel={t('lifestyle.a11yLogThisMeal')} accessibilityRole="button">
                     <Utensils size={16} color={colors.white} />
-                    <Text style={s.submitText}>{submitting ? 'Logging...' : 'Log Meal'}</Text>
+                    <Text style={s.submitText}>{submitting ? t('lifestyle.logging') : t('lifestyle.logMeal')}</Text>
                   </TouchableOpacity>
 
                   <View style={{ height: 30 }} />
@@ -433,19 +436,23 @@ export default function LifestyleScreen() {
           {/* Plan header */}
           <View style={s.planHeader}>
             <TouchableOpacity style={s.backBtn} onPress={() => setShowPlanModal(false)}
-              accessibilityLabel="Close plan" accessibilityRole="button">
+              accessibilityLabel={t('lifestyle.a11yClosePlan')} accessibilityRole="button">
               <ArrowLeft size={20} color={colors.gray[700]} />
             </TouchableOpacity>
             <View style={s.headerCenter}>
-              <Text style={s.headerTitle}>AI Diet Plan</Text>
+              <Text style={s.headerTitle}>{t('lifestyle.aiDietPlanTitle')}</Text>
               {dietPlan && (
                 <Text style={s.headerSub}>
-                  Generated {new Date(dietPlan.generatedAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  {t('lifestyle.planGenerated', {
+                    datetime: new Date(dietPlan.generatedAt).toLocaleString(getAppLocaleTag(), {
+                      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                    }),
+                  })}
                 </Text>
               )}
             </View>
             <TouchableOpacity style={s.regenBtn} onPress={handleGeneratePlan} disabled={generatingPlan}
-              accessibilityLabel="Regenerate plan" accessibilityRole="button">
+              accessibilityLabel={t('lifestyle.a11yRegeneratePlan')} accessibilityRole="button">
               <RefreshCw size={14} color={colors.primary[600]} />
             </TouchableOpacity>
           </View>
@@ -460,7 +467,7 @@ export default function LifestyleScreen() {
 
               {/* Grounding — conditions & medications */}
               <View style={s.groundingCard}>
-                <Text style={s.groundingTitle}>Based on your records</Text>
+                <Text style={s.groundingTitle}>{t('lifestyle.basedOnRecords')}</Text>
                 <View style={s.groundingGrid}>
                   {dietPlan.conditions.map((c, i) => (
                     <View key={`c-${i}`} style={s.groundingPill}>
@@ -482,14 +489,14 @@ export default function LifestyleScreen() {
                 <View style={s.calTargetCard}>
                   <Flame size={20} color={colors.amber[500]} />
                   <View>
-                    <Text style={s.calTargetNum}>{dietPlan.dailyCalorieTarget} kcal</Text>
-                    <Text style={s.calTargetLabel}>Daily Calorie Target</Text>
+                    <Text style={s.calTargetNum}>{dietPlan.dailyCalorieTarget} {t('lifestyle.kcalUnit')}</Text>
+                    <Text style={s.calTargetLabel}>{t('lifestyle.dailyCalorieTarget')}</Text>
                   </View>
                 </View>
               )}
 
               {/* Meal plan */}
-              <Text style={s.planSectionTitle}>Daily Meal Plan</Text>
+              <Text style={s.planSectionTitle}>{t('lifestyle.dailyMealPlan')}</Text>
               {dietPlan.meals.map((meal, i) => (
                 <View key={i} style={s.planMealCard}>
                   <View style={s.planMealHeader}>
@@ -501,7 +508,7 @@ export default function LifestyleScreen() {
                     {meal.calories && (
                       <View style={s.planMealCal}>
                         <Flame size={10} color={colors.amber[600]} />
-                        <Text style={s.planMealCalText}>{meal.calories} kcal</Text>
+                        <Text style={s.planMealCalText}>{meal.calories} {t('lifestyle.kcalUnit')}</Text>
                       </View>
                     )}
                   </View>
@@ -512,7 +519,7 @@ export default function LifestyleScreen() {
               {/* Restrictions */}
               {dietPlan.restrictions.length > 0 && (
                 <>
-                  <Text style={s.planSectionTitle}>⚠️ Restrictions</Text>
+                  <Text style={s.planSectionTitle}>{t('lifestyle.restrictionsTitle')}</Text>
                   <View style={s.restrictionsCard}>
                     {dietPlan.restrictions.map((r, i) => (
                       <View key={i} style={s.restrictionRow}>
@@ -527,12 +534,12 @@ export default function LifestyleScreen() {
               {/* Tips */}
               {dietPlan.tips.length > 0 && (
                 <>
-                  <Text style={s.planSectionTitle}>💡 Tips</Text>
+                  <Text style={s.planSectionTitle}>{t('lifestyle.tipsTitle')}</Text>
                   <View style={s.tipsCard}>
-                    {dietPlan.tips.map((t, i) => (
+                    {dietPlan.tips.map((tip, i) => (
                       <View key={i} style={s.tipRow}>
                         <Lightbulb size={12} color={colors.amber[500]} />
-                        <Text style={s.tipText}>{t}</Text>
+                        <Text style={s.tipText}>{tip}</Text>
                       </View>
                     ))}
                   </View>
@@ -544,7 +551,7 @@ export default function LifestyleScreen() {
           ) : (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
               <ActivityIndicator size="large" color={colors.primary[500]} />
-              <Text style={{ marginTop: 12, fontSize: 14, fontFamily: typography.fontFamily, color: colors.gray[500] }}>Generating your plan...</Text>
+              <Text style={{ marginTop: 12, fontSize: 14, fontFamily: typography.fontFamily, color: colors.gray[500] }}>{t('lifestyle.generatingYourPlan')}</Text>
             </View>
           )}
         </SafeAreaView>

@@ -1,28 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, type ComponentType } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert, Modal, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Activity, Heart, Droplets, Footprints, Scale, Wind, Plus, TrendingDown, TrendingUp, Minus, X } from 'lucide-react-native';
 import { getLatestReadings, submitReading, getVitalTrend, type VitalReading, type VitalTrend } from '../../lib/services';
-import { colors, typography, spacing, shadows } from '../../lib/theme';
+import { colors, typography, spacing, shadows, touchTargets } from '../../lib/theme';
 import { useAuth } from '../../lib/auth';
+import { ScreenContainer, LoadingState, ErrorState } from '../../components/ui';
 
-const VITAL_CONFIG: Record<string, { label: string; icon: any; color: string; bg: string; unit: string; fields: string[] }> = {
-  blood_pressure: { label: 'Blood Pressure', icon: Heart, color: colors.red[500], bg: colors.red[50], unit: 'mmHg', fields: ['systolic', 'diastolic'] },
-  blood_glucose: { label: 'Blood Glucose', icon: Droplets, color: colors.amber[600], bg: colors.amber[50], unit: 'mmol/L', fields: ['value'] },
-  heart_rate: { label: 'Heart Rate', icon: Activity, color: colors.teal[600], bg: colors.teal[50], unit: 'bpm', fields: ['value'] },
-  weight: { label: 'Weight', icon: Scale, color: colors.primary[600], bg: colors.primary[50], unit: 'kg', fields: ['value'] },
-  steps: { label: 'Steps', icon: Footprints, color: colors.green[600], bg: colors.green[50], unit: 'steps', fields: ['value'] },
-  spo2: { label: 'SpO2', icon: Wind, color: colors.teal[700], bg: colors.teal[50], unit: '%', fields: ['value'] },
-};
+type VitalConfig = { label: string; icon: ComponentType<{ size?: number; color?: string }>; color: string; bg: string; unit: string; fields: string[] };
 
 /* R-C03: Triple-redundancy for vital status */
-function vitalStatus(trend: string) {
-  if (trend === 'rising') return { label: 'Rising', icon: TrendingUp, color: colors.red[500], text: 'Above target' };
-  if (trend === 'falling') return { label: 'Improving', icon: TrendingDown, color: colors.green[600], text: 'Getting better' };
-  return { label: 'Stable', icon: Minus, color: colors.gray[500], text: 'On track' };
+function vitalStatus(trend: string, t: TFunction) {
+  if (trend === 'rising') return { label: t('health.trendRising'), icon: TrendingUp, color: colors.red[500], text: t('health.trendRisingText') };
+  if (trend === 'falling') return { label: t('health.trendFalling'), icon: TrendingDown, color: colors.green[600], text: t('health.trendFallingText') };
+  return { label: t('health.trendStable'), icon: Minus, color: colors.gray[500], text: t('health.trendStableText') };
 }
 
 export default function HealthScreen() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const pid = user?.fhirPatientId;
   const [readings, setReadings] = useState<VitalReading[]>([]);
@@ -32,23 +28,44 @@ export default function HealthScreen() {
   const [entryValue, setEntryValue] = useState('');
   const [entryValue2, setEntryValue2] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
+  const VITAL_CONFIG = useMemo((): Record<string, VitalConfig> => ({
+    blood_pressure: { label: t('health.vitalBloodPressure'), icon: Heart, color: colors.red[500], bg: colors.red[50], unit: 'mmHg', fields: ['systolic', 'diastolic'] },
+    blood_glucose: { label: t('health.vitalBloodGlucose'), icon: Droplets, color: colors.amber[600], bg: colors.amber[50], unit: 'mmol/L', fields: ['value'] },
+    heart_rate: { label: t('health.vitalHeartRate'), icon: Activity, color: colors.teal[600], bg: colors.teal[50], unit: 'bpm', fields: ['value'] },
+    weight: { label: t('health.vitalWeight'), icon: Scale, color: colors.primary[600], bg: colors.primary[50], unit: 'kg', fields: ['value'] },
+    steps: { label: t('health.vitalSteps'), icon: Footprints, color: colors.green[600], bg: colors.green[50], unit: 'steps', fields: ['value'] },
+    spo2: { label: t('health.vitalSpo2'), icon: Wind, color: colors.teal[700], bg: colors.teal[50], unit: '%', fields: ['value'] },
+  }), [t]);
 
-  useEffect(() => { if (pid) loadData(); }, [pid]);
+  useEffect(() => {
+    if (pid) loadData();
+    else setLoading(false);
+  }, [pid]);
 
   const loadData = async () => {
-    const r = await getLatestReadings(pid);
-    setReadings(r);
-    const trendMap: Record<string, VitalTrend> = {};
-    for (const type of Object.keys(VITAL_CONFIG)) {
-      trendMap[type] = await getVitalTrend(type, 30, pid);
+    setLoading(true);
+    setError(false);
+    try {
+      const r = await getLatestReadings(pid);
+      setReadings(r);
+      const trendMap: Record<string, VitalTrend> = {};
+      for (const type of Object.keys(VITAL_CONFIG)) {
+        trendMap[type] = await getVitalTrend(type, 30, pid);
+      }
+      setTrends(trendMap);
+    } catch (err) {
+      console.warn('[Health] Failed to load data:', err);
+      setError(true);
     }
-    setTrends(trendMap);
+    setLoading(false);
   };
 
   const handleSubmit = async () => {
     const v = parseFloat(entryValue);
-    if (isNaN(v)) { Alert.alert('Please check your entry', 'Enter a valid number for your reading.'); return; }
+    if (isNaN(v)) { Alert.alert(t('health.alertInvalidTitle'), t('health.alertInvalidBody')); return; }
     setSubmitting(true);
     const reading: VitalReading = {
       type: entryType as any,
@@ -63,34 +80,56 @@ export default function HealthScreen() {
     setShowEntry(false);
     setEntryValue('');
     setEntryValue2('');
-    Alert.alert('Saved', 'Your reading has been recorded.');
+    Alert.alert(t('health.savedTitle'), t('health.savedBody'));
     loadData();
   };
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      {/* NUHS Header */}
+    <ScreenContainer>
       <View style={s.headerBar}>
-        <Text style={s.headerTitle} accessibilityRole="header">Health Data</Text>
+        <Text style={s.headerTitle} accessibilityRole="header">{t('health.title')}</Text>
         <TouchableOpacity style={s.addBtn} onPress={() => setShowEntry(true)}
-          accessibilityLabel="Add a new vital reading" accessibilityRole="button">
+          accessibilityLabel={t('health.a11yAdd')} accessibilityRole="button">
           <Plus size={16} color={colors.white} />
-          <Text style={s.addText}>Add Reading</Text>
+          <Text style={s.addText}>{t('health.addReading')}</Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false}>
 
-        {/* Vital cards */}
+        {loading && <LoadingState message={t('health.loading')} />}
+        {error && !loading && (
+          <ErrorState
+            title={t('health.errorTitle')}
+            description={t('health.errorDescription')}
+            onRetry={loadData}
+          />
+        )}
+
+        {!loading && !error && readings.length === 0 && Object.keys(trends).length === 0 && (
+          <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+            <Activity size={32} color={colors.gray[300]} />
+            <Text style={{ fontSize: 16, fontFamily: typography.fontFamilyBold, color: colors.textSecondary, marginTop: 12 }}>{t('health.emptyTitle')}</Text>
+            <Text style={{ fontSize: 14, fontFamily: typography.fontFamily, color: colors.textMuted, textAlign: 'center', marginTop: 4, maxWidth: 280 }}>
+              {t('health.emptyDescription')}
+            </Text>
+          </View>
+        )}
+
+        {!loading && !error && <>
         {Object.entries(VITAL_CONFIG).map(([type, config]) => {
           const Icon = config.icon;
           const latest = readings.find((r) => r.type === type);
           const trend = trends[type];
-          const status = trend ? vitalStatus(trend.trend) : null;
+          const status = trend ? vitalStatus(trend.trend, t) : null;
           const StatusIcon = status?.icon;
+          const valueStr = latest
+            ? (type === 'blood_pressure' ? `${latest.value}/${latest.value2}` : `${latest.value}`)
+            : t('health.noData');
+          const trendSuffix = status ? `, ${status.text}` : '';
           return (
             <View key={type} style={s.card}
-              accessibilityLabel={`${config.label}: ${latest ? (type === 'blood_pressure' ? `${latest.value} over ${latest.value2}` : `${latest.value}`) : 'no data'} ${config.unit}${status ? `, ${status.text}` : ''}`}>
+              accessibilityLabel={t('health.a11yCard', { label: config.label, value: valueStr, unit: config.unit, trend: trendSuffix })}>
               <View style={s.cardTop}>
                 <View style={[s.iconCircle, { backgroundColor: config.bg }]}>
                   <Icon size={18} color={config.color} />
@@ -111,13 +150,13 @@ export default function HealthScreen() {
               </View>
               {trend && (
                 <View style={s.trendRow}>
-                  <Text style={s.trendLabel}>7d avg: <Text style={s.trendVal}>{trend.avg7d}</Text></Text>
-                  <Text style={s.trendLabel}>30d avg: <Text style={s.trendVal}>{trend.avg30d}</Text></Text>
-                  {trend.goalValue && <Text style={s.trendLabel}>Goal: <Text style={[s.trendVal, { color: colors.primary[600] }]}>{trend.goalValue}</Text></Text>}
+                  <Text style={s.trendLabel}>{t('health.avg7d')}: <Text style={s.trendVal}>{trend.avg7d}</Text></Text>
+                  <Text style={s.trendLabel}>{t('health.avg30d')}: <Text style={s.trendVal}>{trend.avg30d}</Text></Text>
+                  {trend.goalValue && <Text style={s.trendLabel}>{t('health.goal')}: <Text style={[s.trendVal, { color: colors.primary[600] }]}>{trend.goalValue}</Text></Text>}
                 </View>
               )}
               {trend && trend.data.length > 0 && (
-                <View style={s.sparkRow} accessibilityLabel={`${config.label} trend chart`}>
+                <View style={s.sparkRow} accessibilityLabel={t('health.a11yTrendChart', { label: config.label })}>
                   {trend.data.slice(-14).map((d, i) => {
                     const max = Math.max(...trend.data.slice(-14).map((p) => p.value));
                     const min = Math.min(...trend.data.slice(-14).map((p) => p.value));
@@ -130,8 +169,7 @@ export default function HealthScreen() {
             </View>
           );
         })}
-
-
+        </>}
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -144,20 +182,20 @@ export default function HealthScreen() {
             <View style={s.modalCard}>
               <View style={s.modalHandle} />
               <View style={s.modalHeader}>
-                <Text style={s.entryTitle}>Add Vital Reading</Text>
+                <Text style={s.entryTitle}>{t('health.entryModalTitle')}</Text>
                 <TouchableOpacity onPress={() => { setShowEntry(false); setEntryValue(''); setEntryValue2(''); }}
-                  style={s.modalCloseBtn} accessibilityLabel="Close vital entry form" accessibilityRole="button">
+                  style={s.modalCloseBtn} accessibilityLabel={t('health.a11yCloseEntry')} accessibilityRole="button">
                   <X size={20} color={colors.gray[500]} />
                 </TouchableOpacity>
               </View>
 
-              <Text style={s.label}>Type of reading</Text>
+              <Text style={s.label}>{t('health.readingType')}</Text>
               <View style={s.chipWrap}>
                 {Object.entries(VITAL_CONFIG).map(([type, config]) => (
                   <TouchableOpacity key={type}
                     style={[s.chip, entryType === type && s.chipActive]}
                     onPress={() => { setEntryType(type); setEntryValue(''); setEntryValue2(''); }}
-                    accessibilityLabel={`${config.label}${entryType === type ? ', selected' : ''}`}
+                    accessibilityLabel={entryType === type ? t('health.a11yChipSelected', { label: config.label }) : t('health.a11yChip', { label: config.label })}
                     accessibilityRole="radio">
                     <Text style={[s.chipText, entryType === type && s.chipTextActive]}>{config.label}</Text>
                   </TouchableOpacity>
@@ -167,44 +205,47 @@ export default function HealthScreen() {
               {entryType === 'blood_pressure' ? (
                 <View style={s.bpRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Systolic (top number)</Text>
-                    <TextInput style={s.input} placeholder="e.g. 130" placeholderTextColor={colors.gray[400]}
+                    <Text style={s.label}>{t('health.labelSystolic')}</Text>
+                    <TextInput style={s.input} placeholder={t('health.placeholderSystolic')} placeholderTextColor={colors.gray[400]}
                       keyboardType="numeric" value={entryValue} onChangeText={setEntryValue}
-                      accessibilityLabel="Systolic blood pressure" />
+                      accessibilityLabel={t('health.a11ySystolic')} />
                   </View>
                   <Text style={s.bpSlash}>/</Text>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Diastolic (bottom number)</Text>
-                    <TextInput style={s.input} placeholder="e.g. 85" placeholderTextColor={colors.gray[400]}
+                    <Text style={s.label}>{t('health.labelDiastolic')}</Text>
+                    <TextInput style={s.input} placeholder={t('health.placeholderDiastolic')} placeholderTextColor={colors.gray[400]}
                       keyboardType="numeric" value={entryValue2} onChangeText={setEntryValue2}
-                      accessibilityLabel="Diastolic blood pressure" />
+                      accessibilityLabel={t('health.a11yDiastolic')} />
                   </View>
                 </View>
               ) : (
                 <>
-                  <Text style={s.label}>Value ({VITAL_CONFIG[entryType].unit})</Text>
+                  <Text style={s.label}>{t('health.valueWithUnit', { unit: VITAL_CONFIG[entryType].unit })}</Text>
                   <TextInput style={s.input}
-                    placeholder={`e.g. ${entryType === 'blood_glucose' ? '6.5' : entryType === 'weight' ? '75' : '72'}`}
+                    placeholder={
+                      entryType === 'blood_glucose' ? t('health.placeholderGlucose')
+                        : entryType === 'weight' ? t('health.placeholderWeight')
+                          : t('health.placeholderHeart')
+                    }
                     placeholderTextColor={colors.gray[400]}
                     keyboardType="decimal-pad" value={entryValue} onChangeText={setEntryValue}
-                    accessibilityLabel={`${VITAL_CONFIG[entryType].label} value`} />
+                    accessibilityLabel={t('health.a11yValueField', { label: VITAL_CONFIG[entryType].label })} />
                 </>
               )}
 
               <TouchableOpacity style={[s.submitBtn, submitting && { opacity: 0.5 }]} onPress={handleSubmit} disabled={submitting}
-                accessibilityLabel="Save vital reading" accessibilityRole="button">
-                <Text style={s.submitText}>{submitting ? 'Saving...' : 'Save Reading'}</Text>
+                accessibilityLabel={t('health.a11ySaveReading')} accessibilityRole="button">
+                <Text style={s.submitText}>{submitting ? t('health.saving') : t('health.saveReading')}</Text>
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f7fa' },
   headerBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.lg, paddingVertical: 12,

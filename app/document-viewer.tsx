@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -134,27 +135,26 @@ function buildPdfPage(base64: string): string {
 }
 
 export default function DocumentViewerScreen() {
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ title: string; url: string; mimeType: string }>();
   const [content, setContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const title = params.title || 'Document';
+  const title = params.title || t('documentViewer.title');
   const url = params.url || '';
   const mimeType = params.mimeType || '';
   const isPdf = mimeType.includes('pdf');
 
-  useEffect(() => { fetchDoc(); }, []);
-
-  const fetchDoc = async () => {
-    if (!url) { setError('No document URL'); setLoading(false); return; }
+  const fetchDoc = useCallback(async () => {
+    if (!url) { setError(t('documentViewer.noUrl')); setLoading(false); return; }
     try {
       const token = getAccessToken();
       const headers: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
       if (token) headers['Authorization'] = 'Bearer ' + token;
 
       const res = await fetch(url, { headers });
-      if (!res.ok) { setError('Failed to load (' + res.status + ')'); setLoading(false); return; }
+      if (!res.ok) { setError(t('documentViewer.loadStatusFailed', { status: res.status })); setLoading(false); return; }
 
       const ct = res.headers.get('content-type') || mimeType;
       if (ct.includes('pdf')) {
@@ -169,13 +169,15 @@ export default function DocumentViewerScreen() {
         setContent(await res.text());
         setLoading(false);
       }
-    } catch { setError('Failed to load document'); setLoading(false); }
-  };
+    } catch { setError(t('documentViewer.loadFailed')); setLoading(false); }
+  }, [t, url, mimeType]);
+
+  useEffect(() => { void fetchDoc(); }, [fetchDoc]);
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.bar}>
-        <TouchableOpacity style={s.back} onPress={() => router.back()} accessibilityLabel="Go back" accessibilityRole="button">
+        <TouchableOpacity style={s.back} onPress={() => router.back()} accessibilityLabel={t('documentViewer.a11yBack')} accessibilityRole="button">
           <ArrowLeft size={20} color={colors.gray[700]} />
         </TouchableOpacity>
         <Text style={s.barTitle} numberOfLines={1}>{title}</Text>
@@ -185,16 +187,16 @@ export default function DocumentViewerScreen() {
         {loading && (
           <View style={s.center}>
             <ActivityIndicator size="large" color={colors.primary[600]} />
-            <Text style={s.hint}>Loading document...</Text>
+            <Text style={s.hint}>{t('documentViewer.loading')}</Text>
           </View>
         )}
         {error && (
           <View style={s.center}>
             <FileText size={48} color={colors.gray[300]} />
-            <Text style={s.errTitle}>Cannot Load Document</Text>
+            <Text style={s.errTitle}>{t('documentViewer.errorTitle')}</Text>
             <Text style={s.hint}>{error}</Text>
             <TouchableOpacity style={s.retry} onPress={fetchDoc}>
-              <Text style={s.retryTxt}>Try Again</Text>
+              <Text style={s.retryTxt}>{t('documentViewer.tryAgain')}</Text>
             </TouchableOpacity>
           </View>
         )}
